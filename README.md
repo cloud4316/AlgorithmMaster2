@@ -59,9 +59,3 @@ OAIP final/
 │   └── management/commands/    ← seed-команды
 └── static/                     ← статические файлы
 ```
-# -1
-# -1
-# -1
-# -1
-# -1
-# WebAlgoritm
