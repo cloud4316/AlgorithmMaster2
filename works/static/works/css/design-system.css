@@ -404,6 +404,8 @@ body.dark-mode .nav-bar {
   border-color: var(--primary);
 }
 .btn-outline:hover { background: var(--primary-bg); }
+body.dark-mode .btn-outline { color: #a5b4fc; border-color: #a5b4fc; }
+body.dark-mode .btn-outline:hover { background: rgba(165,180,252,.12); color: #c7d2fe; border-color: #c7d2fe; }
 
 .btn-ghost {
   background: transparent;

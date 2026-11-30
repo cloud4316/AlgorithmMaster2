@@ -306,6 +306,7 @@
 .task-desc-html p { margin: .55rem 0; }
 .task-desc-html ul, .task-desc-html ol { margin: .4rem 0 .4rem 1.4rem; }
 .task-desc-html li { margin: .25rem 0; }
+.task-desc-html h2 { font-size: 1.1rem; font-weight: 700; margin: 1.4rem 0 .5rem; color: var(--text-primary); border-bottom: 2px solid #e2e8f0; padding-bottom: .3rem; }
 .task-desc-html h3 { font-size: 1rem; font-weight: 700; margin: 1.1rem 0 .4rem; color: var(--text-primary); }
 .task-desc-html .how-to-block {
     background: #f0f9ff;
@@ -752,6 +753,7 @@ body.dark-mode .content-section { border-color: #334155; }
 
 /* task-desc-html dark mode */
 body.dark-mode .task-desc-html { color: #e2e8f0; }
+body.dark-mode .task-desc-html h2 { color: #e2e8f0; border-bottom-color: #334155; }
 body.dark-mode .task-desc-html h3 { color: #e2e8f0; }
 body.dark-mode .task-desc-html .how-to-block { background: #0c1a2e; border-color: #1e4060; }
 body.dark-mode .task-desc-html .how-to-block h3 { color: #38bdf8; }
