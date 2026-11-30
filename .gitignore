@@ -63,3 +63,29 @@ AUDIT_REPORT.md
 THEORY_EXPANSION_TODO.md
 VISUAL_GUIDE.md
 
+test_accounts.txt
+
+# Databases, dumps, WAL
+*.sqlite3-shm
+*.sqlite3-wal
+*.sqlite3-journal
+data_dump*.json
+
+# Student uploads (personal data)
+media/coursework/
+
+# Secrets and runtime state
+.env.*
+!.env.example
+gigachat_credentials*
+DEBUG.lock*
+
+# Backups, archives, local scratch
+*.bak
+*.bak_*
+*.rar
+*.zip
+!works/static/vendor/**/*.zip
+_e2e.py
+sssp.py
+geoscan_planner/
