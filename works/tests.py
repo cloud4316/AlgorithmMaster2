@@ -592,7 +592,9 @@ class TeacherViewTests(BaseTestCase):
         )
         self.assertIn(resp.status_code, [200, 302])
         sol.refresh_from_db()
-        self.assertEqual(sol.score, 8)
+        # score хранится в процентах (0–100); score_points — в баллах за работу
+        self.assertEqual(sol.score, 80)          # 8 из 10 = 80%
+        self.assertEqual(sol.score_points, 8)
 
     def test_manual_grade_student_forbidden(self):
         sol = self.make_solution()
