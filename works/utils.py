@@ -12,59 +12,45 @@ from django.core.files.storage import default_storage
 
 
 def fix_file_encoding(file_path: str) -> str:
-    """
-    Исправляет кодировку файла и возвращает исправленное содержимое
-    """
+    """Читает файл, определяя кодировку. UTF-8 — приоритет."""
     try:
-        # Читаем файл как байты
         with open(file_path, 'rb') as f:
             raw_data = f.read()
-        
-        # Определяем кодировку
+
+        # UTF-8 — всегда первый приоритет (современные редакторы)
+        try:
+            return raw_data.decode('utf-8')
+        except UnicodeDecodeError:
+            pass
+
+        # cp1251 — Windows-кодировка для русского
+        try:
+            content = raw_data.decode('cp1251')
+            if is_valid_text(content):
+                return content
+        except (UnicodeDecodeError, UnicodeError):
+            pass
+
+        # chardet как последний вариант
         if HAS_CHARDET:
             detected = chardet.detect(raw_data)
-        else:
-            # Fallback: пробуем utf-8, потом cp1251
-            for enc in ('utf-8', 'cp1251', 'latin-1'):
-                try:
-                    raw_data.decode(enc)
-                    detected = {'encoding': enc, 'confidence': 1.0}
-                    break
-                except UnicodeDecodeError:
-                    continue
-            else:
-                detected = {'encoding': 'utf-8', 'confidence': 0.5}
-        encoding = detected.get('encoding', 'utf-8')
-        confidence = detected.get('confidence', 0)
-        
-        # Если уверенность низкая, пробуем разные кодировки
-        if confidence < 0.7:
-            encodings_to_try = ['utf-8', 'cp1251', 'latin1', 'iso-8859-1']
-            for enc in encodings_to_try:
-                try:
-                    content = raw_data.decode(enc)
-                    # Проверяем, что это не кракозябры
-                    if is_valid_text(content):
-                        encoding = enc
-                        break
-                except (UnicodeDecodeError, UnicodeError):
-                    continue
-        
-        # Декодируем с правильной кодировкой
-        content = raw_data.decode(encoding, errors='replace')
-        
-        # Если все еще есть кракозябры, пытаемся исправить
-        if has_corrupted_text(content):
-            content = fix_corrupted_text(content)
-        
-        return content
-        
-    except Exception as e:
-        print(f"Ошибка исправления кодировки файла {file_path}: {e}")
-        # Возвращаем содержимое с заменой ошибок
-        with open(file_path, 'rb') as f:
-            raw_data = f.read()
+            enc = detected.get('encoding') or 'utf-8'
+            try:
+                content = raw_data.decode(enc)
+                if has_corrupted_text(content):
+                    content = fix_corrupted_text(content)
+                return content
+            except (UnicodeDecodeError, UnicodeError):
+                pass
+
         return raw_data.decode('utf-8', errors='replace')
+
+    except Exception:
+        try:
+            with open(file_path, 'rb') as f:
+                return f.read().decode('utf-8', errors='replace')
+        except Exception:
+            return ''
 
 
 def is_valid_text(text: str) -> bool:
