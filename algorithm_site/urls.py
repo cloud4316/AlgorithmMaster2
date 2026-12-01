@@ -22,7 +22,7 @@ def _superuser_only(self, request):
 admin.site.__class__.has_permission = _superuser_only  # type: ignore[method-assign]
 
 
-def handle_chrome_devtools(request):
+def handle_chrome_devtools(request, path=''):
     return HttpResponse('', status=404)
 
 def favicon(request):
