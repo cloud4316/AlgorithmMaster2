@@ -255,6 +255,8 @@ class UserActivityMiddleware:
         # Фиксируем статус аутентификации ДО выполнения view
         # (нужно для корректного логирования POST /login/)
         was_authenticated = hasattr(request, 'user') and request.user.is_authenticated
+        # Запоминаем пользователя: после logout() request.user станет гостем
+        user_before = request.user if was_authenticated else None
 
         response = self.get_response(request)
 
@@ -267,10 +269,10 @@ class UserActivityMiddleware:
         if request.method not in ('GET', 'POST'):
             return response
 
-        self._log(request, response, was_authenticated)
+        self._log(request, response, was_authenticated, user_before)
         return response
 
-    def _log(self, request, response, was_authenticated):
+    def _log(self, request, response, was_authenticated, user_before=None):
         try:
             path   = request.path
             method = request.method
@@ -286,6 +288,13 @@ class UserActivityMiddleware:
                 who = (
                     f"{_C['bold']}{_C['yellow']}{full_name}{_C['reset']}"
                     f"  {_C['gray']}(@{user.username}){_C['reset']}"
+                )
+            elif user_before is not None:
+                # Был залогинен до запроса, а после — нет: выход (кнопка «Выйти» или истёк сеанс)
+                full_name = user_before.get_full_name() or user_before.username
+                who = (
+                    f"{_C['bold']}{_C['red']}⟵ ВЫШЕЛ: {full_name}{_C['reset']}"
+                    f"  {_C['gray']}(@{user_before.username}){_C['reset']}"
                 )
             elif path.startswith('/login/') and method == 'POST' and status < 400:
                 # Успешный вход — user уже установлен после login()
