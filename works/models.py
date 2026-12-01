@@ -816,3 +816,57 @@ class ReviewRequest(models.Model):
 
     def __str__(self):
         return f'{self.student.last_name} — {self.requested_at:%d.%m.%Y %H:%M}'
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ЧЕК-ЛИСТЫ ЗАНЯТИЙ (только для преподавателей)
+# ══════════════════════════════════════════════════════════════════════════════
+
+class LessonChecklist(models.Model):
+    TYPE_CHOICES = [
+        ('pd',          'Теоретическое занятие (ПД/МДК)'),
+        ('lpz',         'Лабораторно-практическое занятие'),
+        ('oup',         'Общеобразовательный предмет (ОУП)'),
+        ('up_pp',       'Учебная/производственная практика'),
+        ('attestation', 'Аттестация'),
+        ('online',      'Онлайн-занятие'),
+    ]
+    teacher         = models.ForeignKey(User, on_delete=models.CASCADE,
+                                        related_name='lesson_checklists', verbose_name='Преподаватель')
+    checklist_type  = models.CharField(max_length=20, choices=TYPE_CHOICES, verbose_name='Тип занятия')
+    subject         = models.CharField(max_length=200, verbose_name='Дисциплина/МДК')
+    topic           = models.CharField(max_length=300, verbose_name='Тема занятия')
+    group           = models.CharField(max_length=50, verbose_name='Группа')
+    lesson_date     = models.DateField(verbose_name='Дата занятия')
+    expert_name     = models.CharField(max_length=200, blank=True, verbose_name='ФИО методиста/эксперта')
+    visit_purpose   = models.CharField(
+        max_length=1, blank=True,
+        choices=[('1', 'Анализ методики'), ('2', 'Открытое занятие'), ('3', 'После КПК/стажировки')],
+        verbose_name='Цель посещения'
+    )
+    scores          = models.JSONField(default=dict, verbose_name='Баллы по критериям')
+    total_score     = models.PositiveIntegerField(default=0, verbose_name='Итоговый балл')
+    max_score       = models.PositiveIntegerField(default=0, verbose_name='Максимальный балл')
+    notes           = models.TextField(blank=True, verbose_name='Общие комментарии')
+    created_at      = models.DateTimeField(auto_now_add=True)
+    updated_at      = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-lesson_date', '-created_at']
+        verbose_name = 'Чек-лист занятия'
+        verbose_name_plural = 'Чек-листы занятий'
+
+    def __str__(self):
+        return f'{self.get_checklist_type_display()} — {self.subject} — {self.lesson_date:%d.%m.%Y}'
+
+    def get_percent(self):
+        if self.max_score:
+            return round(self.total_score / self.max_score * 100)
+        return 0
+
+    def get_grade(self):
+        p = self.get_percent()
+        if p >= 90: return ('Отлично', 'success')
+        if p >= 75: return ('Хорошо', 'info')
+        if p >= 60: return ('Удовлетворительно', 'warning')
+        return ('Требует доработки', 'danger')
