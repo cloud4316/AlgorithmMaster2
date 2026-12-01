@@ -10,6 +10,7 @@ from pathlib import Path
 from django.apps import AppConfig
 
 logger = logging.getLogger('backup')
+ollama_logger = logging.getLogger('ollama')
 
 BACKUP_INTERVAL = 30 * 60   # 30 минут
 BACKUP_KEEP_DAYS = 7
@@ -86,7 +87,7 @@ def _start_ollama_if_needed():
     import urllib.request
     try:
         urllib.request.urlopen('http://localhost:11434/api/tags', timeout=2)
-        logger.info('[OLLAMA] Сервер уже запущен.')
+        ollama_logger.info('[OLLAMA] Сервер уже запущен.')
         return
     except Exception:
         pass
@@ -98,26 +99,26 @@ def _start_ollama_if_needed():
             stderr=subprocess.DEVNULL,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
-        logger.info('[OLLAMA] Запуск ollama serve...')
+        ollama_logger.info('[OLLAMA] Запуск ollama serve...')
     except FileNotFoundError:
-        logger.warning('[OLLAMA] ollama не найден в PATH — автозапуск невозможен.')
+        ollama_logger.warning('[OLLAMA] ollama не найден в PATH — автозапуск невозможен.')
         return
     except Exception as e:
-        logger.warning('[OLLAMA] Ошибка автозапуска: %s', e)
+        ollama_logger.warning('[OLLAMA] Ошибка автозапуска: %s', e)
         return
 
     # Ждём старта и сбрасываем кеш доступности
     time.sleep(5)
     try:
         urllib.request.urlopen('http://localhost:11434/api/tags', timeout=3)
-        logger.info('[OLLAMA] Сервер запущен успешно.')
+        ollama_logger.info('[OLLAMA] Сервер запущен успешно.')
         try:
             from works import ai_checker
             ai_checker._ollama_available = None  # сброс кеша — следующий вызов перепроверит
         except Exception:
             pass
     except Exception:
-        logger.warning('[OLLAMA] Сервер не ответил за 5 секунд после запуска.')
+        ollama_logger.warning('[OLLAMA] Сервер не ответил за 5 секунд после запуска.')
 
 
 class WorksConfig(AppConfig):

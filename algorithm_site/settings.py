@@ -53,7 +53,7 @@ INSTALLED_APPS = [
 
 # ─── OLLAMA LLM (локальная ИИ-проверка кода) ───────────────────────────────────
 OLLAMA_BASE_URL = os.environ.get('OLLAMA_BASE_URL', 'http://localhost:11434')
-OLLAMA_MODEL = os.environ.get('OLLAMA_MODEL', 'llama3.2:3b')
+OLLAMA_MODEL = os.environ.get('OLLAMA_MODEL', 'qwen3.5:9b')
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -257,6 +257,11 @@ LOGGING = {
             'propagate': False,
         },
         'backup': {
+            'handlers': ['console', 'file'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'ollama': {
             'handlers': ['console', 'file'],
             'level': 'INFO',
             'propagate': False,
