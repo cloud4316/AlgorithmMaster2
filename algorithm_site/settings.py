@@ -23,7 +23,9 @@ else:
 
 # ─── РАЗРЕШЁННЫЕ ХОСТЫ ─────────────────────────────────────────────────────────
 ALLOWED_HOSTS = ['*'] if DEBUG else (
-    ['localhost', '127.0.0.1', '::1'] +
+    ['localhost', '127.0.0.1', '::1',
+     '192.168.200.50',           # локальный адрес сервера в учебной сети
+     'algorithmmaster.local'] +
     [h.strip() for h in os.environ.get('DJANGO_ALLOWED_HOSTS', '').split(',') if h.strip()]
 )
 
@@ -36,7 +38,7 @@ CSRF_TRUSTED_ORIGINS = [
     'http://192.168.200.50:8000',
     # '192.168.0.0' — сетевой адрес, не хост; добавь конкретные IP при необходимости
     'http://10.0.0.0:8000',
-]
+] + [o.strip() for o in os.environ.get('DJANGO_CSRF_ORIGINS', '').split(',') if o.strip()]
 
 # ─── ПРИЛОЖЕНИЯ ────────────────────────────────────────────────────────────────
 INSTALLED_APPS = [
@@ -164,10 +166,19 @@ SESSION_ENGINE = 'django.contrib.sessions.backends.db'
 SESSION_COOKIE_AGE = 604800
 SESSION_SAVE_EVERY_REQUEST = True
 SESSION_EXPIRE_AT_BROWSER_CLOSE = False
-SESSION_COOKIE_SECURE = not DEBUG
+# HTTPS включается переменной USE_HTTPS=1 (когда сайт отдаётся через TLS-прокси).
+USE_HTTPS = os.environ.get('USE_HTTPS', '').lower() in ('1', 'true', 'yes')
+SESSION_COOKIE_SECURE = USE_HTTPS
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = 'Lax'
-CSRF_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = USE_HTTPS
+if USE_HTTPS:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_HSTS_SECONDS = 31536000
+if not DEBUG:
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    X_FRAME_OPTIONS = 'SAMEORIGIN'
+    SECURE_REFERRER_POLICY = 'same-origin'
 
 # ─── АУТЕНТИФИКАЦИЯ ────────────────────────────────────────────────────────────
 LOGIN_REDIRECT_URL  = 'home'
