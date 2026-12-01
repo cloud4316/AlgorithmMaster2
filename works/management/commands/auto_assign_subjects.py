@@ -7,7 +7,7 @@ User = get_user_model()
 GROUP_SUBJECT_MAP = [
     ('ИСП', ['python']),
     ('ССА', ['python']),
-    ('РЭУ', ['mcu', 'rves']),
+    ('РЭУ', ['mcu']),
 ]
 
 def slugs_for_group(group):

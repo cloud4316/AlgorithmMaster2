@@ -36,6 +36,10 @@ for _g in CANONICAL_GROUPS:
 def _clean(s: str) -> str:
     """Нормализовать строку перед сопоставлением."""
     s = s.upper().strip()
+    # Латиница, похожая на кириллицу: 3CCA1 → 3ССА1
+    s = s.translate(str.maketrans('CAEHKMOPTXB', 'САЕНКМОРТХВ'))
+    # Пропущена «А»: 2СС3 → 2ССА3
+    s = re.sub(r'^(\d)СС(\d)', r'\1ССА\2', s)
     # Убрать пробелы
     s = s.replace(' ', '')
     # _ → -

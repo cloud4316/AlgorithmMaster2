@@ -346,7 +346,7 @@ GROUP_SUBJECT_MAP = [
     # (substring_upper, [slugs])
     ('ИСП',  ['python']),
     ('ССА',  ['python']),
-    ('РЭУ',  ['mcu', 'rves']),
+    ('РЭУ',  ['mcu']),
 ]
 
 def _subjects_for_group(group: str):
