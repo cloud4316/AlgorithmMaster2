@@ -871,3 +871,158 @@ class LessonChecklist(models.Model):
         if p >= 75: return ('Хорошо', 'info')
         if p >= 60: return ('Удовлетворительно', 'warning')
         return ('Требует доработки', 'danger')
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ЗАЩИТА РАБОТЫ: вопросы преподавателя с ограничением времени
+# ══════════════════════════════════════════════════════════════════════════════
+
+class DefenseSession(models.Model):
+    """Вопросы по решению. Время считает сервер: started_at + time_limit_min."""
+    STATUS_CHOICES = [
+        ('pending',   'Ожидает начала'),
+        ('active',    'Идёт'),
+        ('submitted', 'Сдано'),
+        ('expired',   'Не начато в срок'),
+        ('reviewed',  'Оценено'),
+    ]
+    VERDICT_CHOICES = [('', '—'), ('passed', 'Защищено'), ('failed', 'Не защищено')]
+    GRACE_SECONDS = 30  # запас на задержку сети при отправке
+
+    solution        = models.ForeignKey(Solution, on_delete=models.CASCADE,
+                                        related_name='defenses', verbose_name='Решение')
+    teacher         = models.ForeignKey(User, on_delete=models.SET_NULL, null=True,
+                                        related_name='defenses_created', verbose_name='Преподаватель')
+    time_limit_min  = models.PositiveIntegerField(default=10, verbose_name='Лимит времени (мин)')
+    start_deadline  = models.DateTimeField(verbose_name='Начать до')
+    started_at      = models.DateTimeField(null=True, blank=True, verbose_name='Начато')
+    submitted_at    = models.DateTimeField(null=True, blank=True, verbose_name='Сдано')
+    status          = models.CharField(max_length=10, choices=STATUS_CHOICES, default='pending')
+    verdict         = models.CharField(max_length=10, choices=VERDICT_CHOICES, blank=True, default='')
+    teacher_comment = models.TextField(blank=True, verbose_name='Комментарий преподавателя')
+    focus_loss_count = models.PositiveIntegerField(default=0, verbose_name='Уходы со вкладки')
+    # Быстрая защита из пула: вопросы по одному, на каждый per_question_sec секунд
+    per_question_sec = models.PositiveIntegerField(null=True, blank=True, verbose_name='Секунд на вопрос')
+    created_at      = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Защита работы'
+        verbose_name_plural = 'Защиты работ'
+
+    def __str__(self):
+        return f'{self.solution.student.last_name}: {self.solution.work.title} ({self.get_status_display()})'
+
+    QUESTION_GRACE = 3  # секунд запаса на отправку ответа в быстрой защите
+
+    @property
+    def is_quick(self):
+        return bool(self.per_question_sec)
+
+    @property
+    def expires_at(self):
+        if not self.started_at:
+            return None
+        if self.is_quick:
+            # Общий предел: все вопросы подряд + небольшой запас на переходы
+            n = self.questions.count()
+            return self.started_at + timezone.timedelta(
+                seconds=n * (self.per_question_sec + self.QUESTION_GRACE) + 30)
+        return self.started_at + timezone.timedelta(minutes=self.time_limit_min)
+
+    @property
+    def auto_score(self):
+        """(верно, всего проверяемых) по эталонным ответам; None, если эталонов нет."""
+        checked = [q for q in self.questions.all() if q.accepted]
+        if not checked:
+            return None
+        return sum(1 for q in checked if q.is_correct), len(checked)
+
+    def seconds_left(self):
+        if self.status != 'active':
+            return 0
+        return max(0, int((self.expires_at - timezone.now()).total_seconds()))
+
+    def accepts_answers(self):
+        return (self.status == 'active' and
+                timezone.now() <= self.expires_at + timezone.timedelta(seconds=self.GRACE_SECONDS))
+
+    def refresh_status(self):
+        """Закрывает просроченные сессии. Вызывается при каждом открытии — фоновые задачи не нужны."""
+        now = timezone.now()
+        if self.status == 'pending' and now > self.start_deadline:
+            self.status = 'expired'
+            self.save(update_fields=['status'])
+        elif self.status == 'active' and self.is_quick and not self.questions.filter(answered_at__isnull=True).exists():
+            self.status = 'submitted'
+            self.submitted_at = self.questions.order_by('-answered_at').values_list('answered_at', flat=True).first() or now
+            self.save(update_fields=['status', 'submitted_at'])
+        elif self.status == 'active' and not self.accepts_answers():
+            # Время вышло, а студент не отправил — засчитывается последний сохранённый черновик
+            self.status = 'submitted'
+            self.submitted_at = self.expires_at
+            self.save(update_fields=['status', 'submitted_at'])
+        return self
+
+    @property
+    def time_spent_fmt(self):
+        if not (self.started_at and self.submitted_at):
+            return None
+        m, s = divmod(int((self.submitted_at - self.started_at).total_seconds()), 60)
+        return f'{m}м {s:02d}с'
+
+
+class DefenseQuestion(models.Model):
+    session = models.ForeignKey(DefenseSession, on_delete=models.CASCADE, related_name='questions')
+    order   = models.PositiveIntegerField(default=0)
+    text    = models.TextField(verbose_name='Вопрос')
+    answer  = models.TextField(blank=True, verbose_name='Ответ студента')
+    accepted = models.CharField(max_length=500, blank=True, verbose_name='Верные ответы (через |)')
+    shown_at = models.DateTimeField(null=True, blank=True, verbose_name='Показан')
+    answered_at = models.DateTimeField(null=True, blank=True, verbose_name='Закрыт')
+
+    @property
+    def is_correct(self):
+        return bool(self.accepted) and normalize_short_answer(self.answer) in {
+            normalize_short_answer(a) for a in self.accepted.split('|') if a.strip()}
+
+    @property
+    def seconds_taken(self):
+        if self.shown_at and self.answered_at and self.answer:
+            return max(0, int((self.answered_at - self.shown_at).total_seconds()))
+        return None
+
+    class Meta:
+        ordering = ['order', 'id']
+        verbose_name = 'Вопрос защиты'
+        verbose_name_plural = 'Вопросы защиты'
+
+    def __str__(self):
+        return self.text[:60]
+
+
+def normalize_short_answer(s: str) -> str:
+    """Сравнение коротких ответов: без регистра, «ё», пробелов, кавычек и точки в конце."""
+    import re
+    s = (s or '').strip().lower().replace('ё', 'е')
+    s = re.sub(r'''[«»"'`]''', '', s)
+    return re.sub(r'\s+', '', s).rstrip('.;')
+
+
+class WorkQuestion(models.Model):
+    """Пул вопросов к практической: при сдаче студенту выдаются случайные из пула."""
+    work      = models.ForeignKey(PracticalWork, on_delete=models.CASCADE,
+                                  related_name='pool_questions', verbose_name='Работа')
+    text      = models.TextField(verbose_name='Вопрос')
+    accepted  = models.CharField(max_length=500, blank=True,
+                                 verbose_name='Верные ответы (через |)',
+                                 help_text='Пусто — ответ проверяет преподаватель')
+    is_active = models.BooleanField(default=True, verbose_name='Активен')
+
+    class Meta:
+        ordering = ['work', 'id']
+        verbose_name = 'Вопрос из пула'
+        verbose_name_plural = 'Пул вопросов к работам'
+
+    def __str__(self):
+        return self.text[:60]
