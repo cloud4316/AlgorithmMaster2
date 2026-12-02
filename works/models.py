@@ -749,6 +749,7 @@ class CourseWork(models.Model):
     deadline    = models.DateField(null=True, blank=True, verbose_name='Срок сдачи')
     teacher_note = models.TextField(blank=True, verbose_name='Комментарий преподавателя')
     grade       = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name='Оценка (1-5)')
+    submitted_file = models.FileField(upload_to='coursework/', null=True, blank=True, verbose_name='Файл курсовой работы')
 
     class Meta:
         ordering = ['-assigned_at']
