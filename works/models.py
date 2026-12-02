@@ -1126,3 +1126,35 @@ class PersonalDataConsent(models.Model):
 
     def __str__(self):
         return f'{self.user} — {self.version}'
+
+
+class DataDeletionRequest(models.Model):
+    """Отзыв согласия / запрос на уничтожение ПДн. Хранится и после удаления пользователя — как журнал."""
+    user_id_ref   = models.IntegerField(verbose_name='ID пользователя')
+    username      = models.CharField(max_length=150, verbose_name='Логин')
+    full_name     = models.CharField(max_length=200, verbose_name='ФИО')
+    reason        = models.CharField(max_length=20, default='withdraw', verbose_name='Основание',
+                                     choices=[('withdraw', 'Отзыв согласия'),
+                                              ('request', 'Обращение пользователя'),
+                                              ('retention', 'Истёк срок хранения')])
+    requested_at  = models.DateTimeField(auto_now_add=True, verbose_name='Запрошено')
+    scheduled_for = models.DateTimeField(verbose_name='Удалить после')
+    completed_at  = models.DateTimeField(null=True, blank=True, verbose_name='Уничтожено')
+    files_deleted = models.IntegerField(default=0, verbose_name='Удалено файлов')
+
+    class Meta:
+        ordering = ['-requested_at']
+        verbose_name = 'Удаление ПДн'
+        verbose_name_plural = 'Удаление ПДн (журнал)'
+
+    def __str__(self):
+        return f'{self.full_name} ({self.get_reason_display()})'
+
+    def execute(self):
+        from django.utils import timezone
+        from .pd_tools import erase_user
+        user = User.objects.filter(id=self.user_id_ref).first()
+        if user:
+            self.files_deleted = erase_user(user)
+        self.completed_at = timezone.now()
+        self.save(update_fields=['files_deleted', 'completed_at'])
