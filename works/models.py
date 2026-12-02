@@ -1106,3 +1106,23 @@ class SiteUpdate(models.Model):
                for u in self.recipients() if u.id not in have]
         Notification.objects.bulk_create(new, batch_size=500)
         return len(new)
+
+
+class PersonalDataConsent(models.Model):
+    """Факт согласия на обработку персональных данных (152-ФЗ) — доказательство для проверок."""
+    user        = models.ForeignKey(User, on_delete=models.CASCADE, related_name='pd_consents',
+                                    verbose_name='Пользователь')
+    version     = models.CharField(max_length=20, verbose_name='Версия документов')
+    accepted_at = models.DateTimeField(auto_now_add=True, verbose_name='Дата согласия')
+    ip          = models.GenericIPAddressField(null=True, blank=True, verbose_name='IP')
+    user_agent  = models.CharField(max_length=300, blank=True, verbose_name='Браузер')
+    source      = models.CharField(max_length=20, default='register', verbose_name='Где дано',
+                                   choices=[('register', 'При регистрации'), ('login', 'После входа')])
+
+    class Meta:
+        ordering = ['-accepted_at']
+        verbose_name = 'Согласие на обработку ПДн'
+        verbose_name_plural = 'Согласия на обработку ПДн'
+
+    def __str__(self):
+        return f'{self.user} — {self.version}'
