@@ -1205,3 +1205,138 @@ class LegalSettings(models.Model):
         if obj is None:
             obj = cls.objects.create(docs_date=datetime.date(2026, 10, 28))
         return obj
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ИТОГОВАЯ РАБОТА: случайная задача + 2 теоретических вопроса на студента
+# ══════════════════════════════════════════════════════════════════════════════
+
+class FinalTask(models.Model):
+    """Пул практических задач для итоговой работы."""
+    subject        = models.ForeignKey(Subject, on_delete=models.CASCADE,
+                                       related_name='final_tasks', verbose_name='Предмет')
+    title          = models.CharField(max_length=200, verbose_name='Название')
+    description    = models.TextField(verbose_name='Условие')
+    input_example  = models.TextField(blank=True, verbose_name='Пример входных данных')
+    output_example = models.TextField(blank=True, verbose_name='Пример выходных данных')
+    is_active      = models.BooleanField(default=True, verbose_name='Активна')
+
+    class Meta:
+        ordering = ['subject', 'id']
+        verbose_name = 'Задача итоговой работы'
+        verbose_name_plural = 'Итоговая: задачи'
+
+    def __str__(self):
+        return self.title
+
+
+class FinalTheoryQuestion(models.Model):
+    """Пул теоретических вопросов для итоговой работы (развёрнутый ответ)."""
+    subject   = models.ForeignKey(Subject, on_delete=models.CASCADE,
+                                  related_name='final_questions', verbose_name='Предмет')
+    text      = models.TextField(verbose_name='Вопрос')
+    is_active = models.BooleanField(default=True, verbose_name='Активен')
+
+    class Meta:
+        ordering = ['subject', 'id']
+        verbose_name = 'Вопрос итоговой работы'
+        verbose_name_plural = 'Итоговая: теоретические вопросы'
+
+    def __str__(self):
+        return self.text[:60]
+
+
+class FinalExam(models.Model):
+    """Вариант итоговой работы студента. Выдаётся один раз при первом открытии."""
+    STATUS_CHOICES = [
+        ('draft',     'Выполняется'),
+        ('submitted', 'На проверке'),
+        ('graded',    'Оценено'),
+    ]
+    GRADE_CHOICES = [(5, '5'), (4, '4'), (3, '3'), (2, '2')]
+
+    student     = models.ForeignKey(User, on_delete=models.CASCADE,
+                                    related_name='final_exams', verbose_name='Студент')
+    subject     = models.ForeignKey(Subject, on_delete=models.CASCADE,
+                                    related_name='final_exams', verbose_name='Предмет')
+    task        = models.ForeignKey(FinalTask, on_delete=models.PROTECT, verbose_name='Задача')
+    question1   = models.ForeignKey(FinalTheoryQuestion, on_delete=models.PROTECT,
+                                    related_name='+', verbose_name='Вопрос 1')
+    question2   = models.ForeignKey(FinalTheoryQuestion, on_delete=models.PROTECT,
+                                    related_name='+', verbose_name='Вопрос 2')
+    code        = models.TextField(blank=True, verbose_name='Код решения')
+    answer1     = models.TextField(blank=True, verbose_name='Ответ на вопрос 1')
+    answer2     = models.TextField(blank=True, verbose_name='Ответ на вопрос 2')
+    status      = models.CharField(max_length=10, choices=STATUS_CHOICES, default='draft',
+                                   verbose_name='Статус')
+    grade       = models.PositiveSmallIntegerField(null=True, blank=True, choices=GRADE_CHOICES,
+                                                   verbose_name='Оценка')
+    teacher_comment = models.TextField(blank=True, verbose_name='Комментарий преподавателя')
+    ai_verdict   = models.JSONField(default=dict, blank=True, verbose_name='Вердикт ИИ')
+    graded_by   = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='+', verbose_name='Проверил')
+    assigned_at  = models.DateTimeField(auto_now_add=True, verbose_name='Выдано')
+    started_at   = models.DateTimeField(null=True, blank=True, verbose_name='Начато')
+    focus_losses = models.PositiveIntegerField(default=0, verbose_name='Уходы со вкладки')
+    submitted_at = models.DateTimeField(null=True, blank=True, verbose_name='Сдано')
+    graded_at    = models.DateTimeField(null=True, blank=True, verbose_name='Оценено')
+
+    class Meta:
+        ordering = ['-assigned_at']
+        unique_together = [('student', 'subject')]
+        verbose_name = 'Итоговая работа'
+        verbose_name_plural = 'Итоговая: работы студентов'
+
+    TIME_LIMIT_MIN = 15
+    GRACE_SECONDS = 30  # запас на задержку сети при отправке
+
+    def __str__(self):
+        return f'{self.student.last_name}: {self.task.title}'
+
+    @property
+    def expires_at(self):
+        if not self.started_at:
+            return None
+        return self.started_at + timezone.timedelta(minutes=self.TIME_LIMIT_MIN)
+
+    def seconds_left(self):
+        if self.status != 'draft' or not self.started_at:
+            return 0
+        return max(0, int((self.expires_at - timezone.now()).total_seconds()))
+
+    def accepts_answers(self):
+        return (self.status == 'draft' and self.started_at is not None and
+                timezone.now() <= self.expires_at + timezone.timedelta(seconds=self.GRACE_SECONDS))
+
+    def refresh_status(self):
+        """Время вышло, а студент не сдал — засчитывается последний сохранённый черновик."""
+        if self.status == 'draft' and self.started_at and not self.accepts_answers():
+            self.status = 'submitted'
+            self.submitted_at = self.expires_at
+            self.save(update_fields=['status', 'submitted_at'])
+        return self
+
+    @property
+    def time_spent_fmt(self):
+        if not (self.started_at and self.submitted_at):
+            return None
+        m, s = divmod(int((self.submitted_at - self.started_at).total_seconds()), 60)
+        return f'{m}м {s:02d}с'
+
+    @classmethod
+    def assign(cls, student, subject):
+        """Возвращает вариант студента, при первом обращении выдаёт случайный."""
+        import random
+        exam = cls.objects.filter(student=student, subject=subject).first()
+        if exam:
+            return exam
+        tasks = list(FinalTask.objects.filter(subject=subject, is_active=True).values_list('id', flat=True))
+        questions = list(FinalTheoryQuestion.objects.filter(subject=subject, is_active=True)
+                         .values_list('id', flat=True))
+        if not tasks or len(questions) < 2:
+            return None
+        q1, q2 = random.sample(questions, 2)
+        exam, _ = cls.objects.get_or_create(
+            student=student, subject=subject,
+            defaults={'task_id': random.choice(tasks), 'question1_id': q1, 'question2_id': q2})
+        return exam
