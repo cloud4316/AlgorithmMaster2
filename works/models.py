@@ -770,6 +770,33 @@ class CourseWork(models.Model):
         }.get(self.status, '#6b7280')
 
 
+class CourseWorkVersion(models.Model):
+    """Архивная версия файла курсовой — сохраняется при каждой перезагрузке."""
+    coursework   = models.ForeignKey(CourseWork, on_delete=models.CASCADE,
+                                     related_name='versions', verbose_name='Курсовая работа')
+    file         = models.FileField(upload_to='coursework/versions/', verbose_name='Файл версии')
+    submitted_at = models.DateTimeField(auto_now_add=True, verbose_name='Загружена')
+
+    class Meta:
+        ordering = ['-submitted_at']
+        verbose_name = 'Версия курсовой работы'
+        verbose_name_plural = 'Версии курсовых работ'
+
+    def __str__(self):
+        return f'{self.coursework} — {self.submitted_at:%d.%m.%Y %H:%M}'
+
+    @property
+    def filename(self):
+        return os.path.basename(self.file.name) if self.file else ''
+
+    @property
+    def size_kb(self):
+        try:
+            return round(self.file.size / 1024, 1)
+        except Exception:
+            return None
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # PYGRID ЛИДЕРБОРД
 # ══════════════════════════════════════════════════════════════════════════════
