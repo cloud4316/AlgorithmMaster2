@@ -1127,6 +1127,18 @@ class PersonalDataConsent(models.Model):
     def __str__(self):
         return f'{self.user} — {self.version}'
 
+    @classmethod
+    def record(cls, request, user, source):
+        ip = (request.META.get('HTTP_X_FORWARDED_FOR', '').split(',')[0].strip()
+              or request.META.get('REMOTE_ADDR'))
+        return cls.objects.create(user=user, version=LegalSettings.get().version, ip=ip or None,
+                                  user_agent=request.META.get('HTTP_USER_AGENT', '')[:300],
+                                  source=source)
+
+    @classmethod
+    def has_current(cls, user):
+        return cls.objects.filter(user=user, version=LegalSettings.get().version).exists()
+
 
 class DataDeletionRequest(models.Model):
     """Отзыв согласия / запрос на уничтожение ПДн. Хранится и после удаления пользователя — как журнал."""
@@ -1158,3 +1170,38 @@ class DataDeletionRequest(models.Model):
             self.files_deleted = erase_user(user)
         self.completed_at = timezone.now()
         self.save(update_fields=['files_deleted', 'completed_at'])
+
+
+class LegalSettings(models.Model):
+    """Реквизиты оператора ПДн и версия документов — редактируются в админке (одна запись)."""
+    operator_name = models.CharField(max_length=200, blank=True, verbose_name='ФИО оператора',
+                                     help_text='Например: Иванов Иван Иванович')
+    email         = models.EmailField(blank=True, verbose_name='E-mail для обращений')
+    address       = models.CharField(max_length=300, blank=True, verbose_name='Адрес для корреспонденции',
+                                     help_text='Необязательно; на сайте показывается, только если заполнен')
+    docs_date     = models.DateField(verbose_name='Дата редакции документов',
+                                     help_text='Измените дату при существенной правке текстов — '
+                                               'все пользователи подтвердят согласие заново')
+
+    class Meta:
+        verbose_name = 'Реквизиты оператора ПДн'
+        verbose_name_plural = 'Реквизиты оператора ПДн'
+
+    def __str__(self):
+        return self.operator_name or 'Реквизиты не заполнены'
+
+    @property
+    def is_complete(self):
+        return bool(self.operator_name and self.email)
+
+    @property
+    def version(self):
+        return self.docs_date.isoformat()
+
+    @classmethod
+    def get(cls):
+        import datetime
+        obj = cls.objects.first()
+        if obj is None:
+            obj = cls.objects.create(docs_date=datetime.date(2026, 10, 28))
+        return obj
