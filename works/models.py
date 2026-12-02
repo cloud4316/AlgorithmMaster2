@@ -1026,3 +1026,83 @@ class WorkQuestion(models.Model):
 
     def __str__(self):
         return self.text[:60]
+
+
+class SiteUpdate(models.Model):
+    """«Что нового»: всплывающее окно, которое пользователь видит один раз."""
+    AUDIENCE_CHOICES = [('students', 'Студентам'), ('teachers', 'Преподавателям'), ('all', 'Всем')]
+
+    title      = models.CharField(max_length=200, verbose_name='Заголовок')
+    body       = models.TextField(verbose_name='Текст', help_text='Каждый абзац — с новой строки')
+    link       = models.CharField(max_length=300, blank=True, verbose_name='Ссылка (необязательно)',
+                                  help_text='Например /defense/')
+    link_text  = models.CharField(max_length=100, blank=True, verbose_name='Текст кнопки-ссылки')
+    audience   = models.CharField(max_length=10, choices=AUDIENCE_CHOICES, default='students',
+                                  verbose_name='Кому показывать')
+    is_active  = models.BooleanField(default=True, verbose_name='Показывать')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Создано')
+    seen_by    = models.ManyToManyField(User, blank=True, related_name='seen_site_updates',
+                                        verbose_name='Прочитали')
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Что нового (всплывающее)'
+        verbose_name_plural = 'Что нового (всплывающие)'
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def body_html(self):
+        """Текст с абзацами и списками: строки «1. …» — нумерованный, «• …»/«- …» — маркированный."""
+        import re
+        from django.utils.html import escape
+        from django.utils.safestring import mark_safe
+        out, kind, items = [], None, []
+
+        def flush():
+            nonlocal kind, items
+            if kind:
+                out.append(f'<{kind}>' + ''.join(f'<li>{i}</li>' for i in items) + f'</{kind}>')
+            kind, items = None, []
+
+        for raw in self.body.splitlines():
+            line = raw.strip()
+            m_ol = re.match(r'^\d+[.)]\s+(.*)', line)
+            m_ul = re.match(r'^[•\-–*]\s+(.*)', line)
+            if m_ol or m_ul:
+                k = 'ol' if m_ol else 'ul'
+                if kind != k:
+                    flush()
+                    kind = k
+                items.append(escape((m_ol or m_ul).group(1)))
+                continue
+            flush()
+            if line:
+                out.append(f'<p>{escape(line)}</p>')
+        flush()
+        return mark_safe(''.join(out))
+
+    @property
+    def notification_title(self):
+        return f'Что нового: {self.title}'
+
+    def recipients(self):
+        users = User.objects.filter(is_active=True)
+        if self.audience == 'students':
+            users = users.filter(is_staff=False)
+        elif self.audience == 'teachers':
+            users = users.filter(is_staff=True)
+        return users
+
+    def notify_users(self):
+        """Дублирует новость в «Уведомления», чтобы её можно было найти после закрытия окна."""
+        if not self.is_active:
+            return 0
+        have = set(Notification.objects.filter(title=self.notification_title)
+                   .values_list('user_id', flat=True))
+        new = [Notification(user=u, n_type='info', title=self.notification_title,
+                            message=self.body, link=self.link)
+               for u in self.recipients() if u.id not in have]
+        Notification.objects.bulk_create(new, batch_size=500)
+        return len(new)
