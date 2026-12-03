@@ -194,15 +194,17 @@
                 {% for test in solution.test_results.tests %}
                 <div style="display:grid;grid-template-columns:32px 1fr;border-bottom:1px solid #f3f4f6;font-size:.83rem">
                   <div style="padding:.5rem;display:flex;align-items:flex-start;justify-content:center;padding-top:.6rem">
-                    {% if test.ok %}<i class="fas fa-check" style="color:#10b981"></i>{% else %}<i class="fas fa-times" style="color:#ef4444"></i>{% endif %}
+                    {% if test.ok or test.passed %}<i class="fas fa-check" style="color:#10b981"></i>{% elif test.error %}<i class="fas fa-times" style="color:#ef4444"></i>{% elif not test.expected %}<i class="fas fa-play" style="color:#6b7280" title="ИИ-запуск (без эталона)"></i>{% else %}<i class="fas fa-times" style="color:#ef4444"></i>{% endif %}
                   </div>
                   <div style="padding:.5rem .75rem">
-                    <div style="display:flex;gap:1.5rem;flex-wrap:wrap">
-                      {% if test.input %}<div><span style="color:#9ca3af;font-size:.78rem">Вход:</span><br><code style="font-size:.8rem;word-break:break-all">{{ test.input|truncatechars:80 }}</code></div>{% endif %}
-                      {% if test.expected %}<div><span style="color:#9ca3af;font-size:.78rem">Ожидалось:</span><br><code style="font-size:.8rem;color:#059669">{{ test.expected|truncatechars:80 }}</code></div>{% endif %}
-                      {% if test.actual %}<div><span style="color:#9ca3af;font-size:.78rem">Получено:</span><br><code style="font-size:.8rem;color:{% if test.ok %}#059669{% else %}#dc2626{% endif %}">{{ test.actual|truncatechars:80 }}</code></div>{% endif %}
-                      {% if test.output and not test.actual %}<div><span style="color:#9ca3af;font-size:.78rem">Вывод:</span><br><code style="font-size:.8rem">{{ test.output|truncatechars:80 }}</code></div>{% endif %}
-                      {% if test.error %}<div style="color:#dc2626;font-size:.8rem"><span style="color:#9ca3af;font-size:.78rem">Ошибка:</span><br><code>{{ test.error|truncatechars:120 }}</code></div>{% endif %}
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem 1.5rem">
+                      {% if test.input %}<div><span style="color:#9ca3af;font-size:.78rem">Вход:</span><br><code style="font-size:.8rem;white-space:pre-wrap;word-break:break-all;display:block">{{ test.input|truncatechars:200 }}</code></div>{% endif %}
+                      {% if test.expected %}<div><span style="color:#9ca3af;font-size:.78rem">Ожидалось:</span><br><code style="font-size:.8rem;color:#059669;white-space:pre-wrap;word-break:break-all;display:block">{{ test.expected|truncatechars:200 }}</code></div>{% endif %}
+                      {% if test.actual %}<div style="grid-column:1/-1"><span style="color:#9ca3af;font-size:.78rem">Получено:</span><br><code style="font-size:.8rem;white-space:pre-wrap;word-break:break-all;display:block;color:{% if test.ok %}#059669{% else %}#dc2626{% endif %}">{{ test.actual|truncatechars:300 }}</code></div>{% endif %}
+                      {% if test.expected and not test.actual and not test.error and not test.ok and not test.passed %}<div style="grid-column:1/-1"><span style="color:#9ca3af;font-size:.78rem">Получено:</span><br><code style="font-size:.8rem;color:#dc2626;display:block">(пустой вывод)</code></div>{% endif %}
+                      {% if test.output and not test.actual %}<div style="grid-column:1/-1"><span style="color:#9ca3af;font-size:.78rem">Вывод:</span><br><code style="font-size:.8rem;white-space:pre-wrap;display:block">{{ test.output|truncatechars:200 }}</code></div>{% endif %}
+                      {% if test.error %}<div style="grid-column:1/-1"><span style="color:#9ca3af;font-size:.78rem">Ошибка:</span><br><code style="font-size:.8rem;color:#dc2626;white-space:pre-wrap;display:block">{{ test.error|truncatechars:300 }}</code></div>{% endif %}
+                      {% if test.hint %}<div style="grid-column:1/-1;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:.5rem .7rem;color:#92400e;font-size:.82rem"><i class="fas fa-lightbulb" style="color:#f59e0b"></i> {{ test.hint }}</div>{% endif %}
                     </div>
                   </div>
                 </div>
@@ -222,7 +224,7 @@
                   <i class="fas fa-info-circle"></i>
                   Текст: <strong>{{ meta.text_score|default:"—" }}/70</strong>
                   &nbsp;·&nbsp;
-                  Рисунки (LLaVA): <strong>{{ meta.image_score|default:"—" }}/30</strong>
+                  Рисунки (LLaVA): <strong>{% if meta.images_found %}{{ meta.image_score }}/30{% else %}—/30{% endif %}</strong>
                   {% if meta.images_found %}&nbsp;· найдено рис.: {{ meta.images_found }}{% endif %}
                 </p>
                 {% endwith %}{% endif %}
@@ -350,7 +352,7 @@
                         <span class="line-num">{{ forloop.counter }}</span>
                         <span class="line-body">{{ line }}</span>
                         {% for comment in solution.teacher_comments.all %}
-                          {% if comment.line_number == forloop.counter %}
+                          {% if comment.line_number == forloop.parentloop.counter %}
                           <span class="inline-comment"><i class="fas fa-comment-alt"></i> {{ comment.teacher.last_name }}: {{ comment.text }}</span>
                           {% endif %}
                         {% endfor %}
@@ -423,6 +425,8 @@
             });
             </script>
             {% endif %}
+
+            {% include 'works/_defense_block.html' %}
         </div>
 
         <!-- Боковая панель -->
@@ -1013,7 +1017,8 @@ function recheckDoc(solutionId) {
     color: var(--gray);
 }
 
-.code-lines{font-family:'Fira Code',monospace;font-size:.82rem;line-height:1.6;overflow-x:auto}
+.code-lines{font-family:'Fira Code',monospace;font-size:.82rem;line-height:1.6;overflow-x:auto;width:100%}
+.code-lines .code-line{min-width:max-content}
 .code-line{display:flex;align-items:flex-start;gap:0;min-height:1.6em;cursor:pointer;transition:background .1s;position:relative}
 .code-line:hover{background:#f0f4ff}
 .line-num{display:inline-block;width:44px;flex-shrink:0;color:#9ca3af;text-align:right;padding-right:12px;user-select:none;border-right:1px solid #e5e7eb;padding-left:4px}

@@ -1,0 +1,189 @@
+{% if is_teacher or defenses %}
+<div id="defense" class="defense-card">
+  <h3 class="defense-title"><i class="fas fa-user-shield"></i> Защита работы</h3>
+
+  {% for d in defenses %}
+  <div class="defense-session">
+    <div class="defense-head">
+      <span class="defense-badge defense-{{ d.status }}">{{ d.get_status_display }}</span>
+      {% if d.verdict %}<span class="defense-badge defense-verdict-{{ d.verdict }}">{{ d.get_verdict_display }}</span>{% endif %}
+      <span class="defense-meta">
+        {% if d.is_quick %}{% if not d.teacher %}быстрая защита при сдаче · {% endif %}{{ d.questions.all|length }} вопр. по {{ d.per_question_sec }} сек{% else %}{{ d.questions.all|length }} вопр. · {{ d.time_limit_min }} мин{% endif %}
+        {% if d.status == 'pending' %} · начать до {{ d.start_deadline|date:"d.m H:i" }}{% endif %}
+        {% if is_teacher and d.auto_score and d.status != 'pending' and d.status != 'active' %} · <strong>авто: {{ d.auto_score.0 }} из {{ d.auto_score.1 }} верно</strong>{% endif %}
+        {% if d.time_spent_fmt %} · ответ за {{ d.time_spent_fmt }}{% endif %}
+        {% if is_teacher and d.focus_loss_count %} · <span class="defense-warn">уходов со вкладки: {{ d.focus_loss_count }}</span>{% endif %}
+      </span>
+    </div>
+
+    {% if not is_teacher and d.status == 'pending' or not is_teacher and d.status == 'active' %}
+      <a href="{% url 'defense_take' d.id %}" class="btn btn-primary defense-go">
+        <i class="fas fa-play"></i> {% if d.status == 'active' %}Продолжить ответы{% else %}Перейти к вопросам{% endif %}
+      </a>
+    {% else %}
+      {% if is_teacher or d.status != 'pending' %}
+      <ol class="defense-qa">
+        {% for q in d.questions.all %}
+        <li>
+          <div class="defense-q">{{ q.text }}</div>
+          {% if d.status != 'pending' %}
+          <div class="defense-a {% if not q.answer %}defense-a-empty{% endif %}">{% if q.answer %}{{ q.answer|linebreaksbr }}{% elif d.status == 'active' %}студент отвечает…{% else %}нет ответа{% endif %}</div>
+          {% if is_teacher and q.accepted and d.status != 'active' %}<div class="defense-note">{% if q.is_correct %}<span class="defense-ok">✓ верно</span>{% else %}<span class="defense-bad">✗ неверно</span>{% endif %} · эталон: {{ q.accepted }}{% if q.seconds_taken is not None %} · ответил за {{ q.seconds_taken }} с{% endif %}</div>{% endif %}
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% endif %}
+      {% if d.teacher_comment %}<div class="defense-comment"><i class="fas fa-comment"></i> {{ d.teacher_comment|linebreaksbr }}</div>{% endif %}
+    {% endif %}
+
+    {% if is_teacher %}
+      {% if d.status == 'pending' or d.status == 'expired' %}
+      <form method="post" action="{% url 'defense_delete' d.id %}" onsubmit="return confirm('{% if d.is_quick and not d.teacher %}Удалить? При следующей сдаче студент получит новые вопросы из пула.{% else %}Отозвать вопросы?{% endif %}')">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline defense-small"><i class="fas fa-undo"></i> Отозвать</button>
+      </form>
+      {% endif %}
+      {% if d.status == 'submitted' or d.status == 'expired' or d.status == 'reviewed' %}
+      <form method="post" action="{% url 'defense_review' d.id %}" class="defense-review">
+        {% csrf_token %}
+        <div class="defense-verdicts">
+          <label><input type="radio" name="verdict" value="passed" {% if d.verdict == 'passed' %}checked{% endif %} required> Защищено</label>
+          <label><input type="radio" name="verdict" value="failed" {% if d.verdict == 'failed' %}checked{% endif %}> Не защищено</label>
+        </div>
+        <textarea name="comment" rows="2" placeholder="Комментарий студенту (необязательно)">{{ d.teacher_comment }}</textarea>
+        <button type="submit" class="btn btn-primary defense-small"><i class="fas fa-check"></i> Сохранить итог</button>
+        <span class="defense-note">Балл меняется в блоке «Оценка преподавателя».</span>
+      </form>
+      {% endif %}
+    {% endif %}
+  </div>
+  {% endfor %}
+
+  {% if is_teacher %}
+  <details class="defense-new" {% if not defenses %}open{% endif %}>
+    <summary><i class="fas fa-plus-circle"></i> Отправить вопросы студенту</summary>
+    <form method="post" action="{% url 'defense_create' solution.id %}" id="defenseForm">
+      {% csrf_token %}
+      <div id="defenseQuestions">
+        <textarea name="questions" rows="2" placeholder="Вопрос 1"></textarea>
+        <textarea name="questions" rows="2" placeholder="Вопрос 2"></textarea>
+        <textarea name="questions" rows="2" placeholder="Вопрос 3"></textarea>
+      </div>
+      <div class="defense-row">
+        <button type="button" class="btn btn-outline defense-small" onclick="defenseAddQuestion()"><i class="fas fa-plus"></i> Ещё вопрос</button>
+        {% if defense_pool %}<button type="button" class="btn btn-outline defense-small" onclick="defensePool()"><i class="fas fa-random"></i> Из пула ({{ defense_pool|length }})</button>{% endif %}
+        <button type="button" class="btn btn-outline defense-small" id="defenseAiBtn" onclick="defenseSuggest()"><i class="fas fa-magic"></i> По коду студента (ИИ)</button>
+        <span id="defenseAiStatus" class="defense-note"></span>
+      </div>
+      <div class="defense-row">
+        <label>Время на ответы
+          <select name="time_limit">
+            <optgroup label="На каждый вопрос (по одному)">
+              <option value="q10">10 сек на вопрос</option><option value="q15">15 сек на вопрос</option>
+              <option value="q30">30 сек на вопрос</option><option value="q45">45 сек на вопрос</option>
+            </optgroup>
+            <optgroup label="На все вопросы сразу">
+              <option value="1">1 мин</option><option value="2">2 мин</option><option value="3">3 мин</option>
+              <option value="5">5 мин</option><option value="10" selected>10 мин</option>
+              <option value="15">15 мин</option><option value="20">20 мин</option><option value="30">30 мин</option>
+            </optgroup>
+          </select>
+        </label>
+        <label>Начать в течение
+          <select name="start_hours">
+            <option value="24">суток</option><option value="48" selected>2 суток</option>
+            <option value="72">3 суток</option><option value="168">недели</option>
+          </select>
+        </label>
+      </div>
+      <p class="defense-note">Студент увидит вопросы только после нажатия «Начать». Таймер считает сервер. «Сек на вопрос» — вопросы по одному, вернуться к прошлому нельзя; «мин» — все вопросы сразу, засчитываются последние сохранённые ответы.</p>
+      <button type="submit" class="btn btn-primary"><i class="fas fa-paper-plane"></i> Отправить</button>
+    </form>
+  </details>
+  {{ defense_pool|json_script:"defensePoolData" }}
+  <script>
+  function defenseAddQuestion(text) {
+    const box = document.getElementById('defenseQuestions');
+    if (box.querySelectorAll('textarea').length >= 10) return;
+    const t = document.createElement('textarea');
+    t.name = 'questions'; t.rows = 2;
+    t.placeholder = 'Вопрос ' + (box.querySelectorAll('textarea').length + 1);
+    if (text) t.value = text;
+    box.appendChild(t);
+    return t;
+  }
+  function defenseFill(list) {
+    const empty = [...document.querySelectorAll('#defenseQuestions textarea')].filter(t => !t.value.trim());
+    list.forEach(q => { const t = empty.shift(); if (t) t.value = q; else defenseAddQuestion(q); });
+  }
+  function defensePool() {
+    // Мгновенно: 3 случайных вопроса из пула работы, без ИИ
+    const pool = JSON.parse(document.getElementById('defensePoolData').textContent);
+    const used = new Set([...document.querySelectorAll('#defenseQuestions textarea')].map(t => t.value.trim()));
+    const left = pool.filter(q => !used.has(q)).sort(() => Math.random() - 0.5);
+    defenseFill(left.slice(0, 3));
+  }
+  function defenseSuggest() {
+    const btn = document.getElementById('defenseAiBtn');
+    const st = document.getElementById('defenseAiStatus');
+    btn.disabled = true;
+    const t0 = Date.now();
+    const tick = () => { st.textContent = 'ИИ читает код студента… ' + Math.round((Date.now() - t0) / 1000) + ' с (обычно 10–20 с)'; };
+    tick(); const timer = setInterval(tick, 1000);
+    const fd = new FormData();
+    fd.append('csrfmiddlewaretoken', document.querySelector('#defenseForm [name=csrfmiddlewaretoken]').value);
+    fetch('{% url "defense_suggest" solution.id %}', {method: 'POST', body: fd})
+      .then(r => r.json())
+      .then(d => {
+        if (d.status !== 'ok') { st.textContent = d.message || 'Ошибка'; return; }
+        defenseFill(d.questions);
+        st.textContent = 'Готово — проверьте и отредактируйте вопросы.';
+      })
+      .catch(() => { st.textContent = 'Ошибка запроса'; })
+      .finally(() => { btn.disabled = false; clearInterval(timer); });
+  }
+  </script>
+  {% endif %}
+</div>
+
+<style>
+.defense-card { background:#fff; border:1px solid #e5e7eb; border-radius:14px; padding:1.25rem 1.5rem; margin-top:1.5rem; }
+.defense-title { margin:0 0 1rem; color:#4f46e5; font-size:1.1rem; }
+.defense-session { border:1px solid #eef0f4; border-radius:10px; padding:.85rem 1rem; margin-bottom:.85rem; }
+.defense-head { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin-bottom:.6rem; }
+.defense-badge { padding:.15rem .6rem; border-radius:20px; font-size:.78rem; font-weight:700; background:#eef2ff; color:#4338ca; }
+.defense-pending { background:#fef3c7; color:#92400e; }
+.defense-active { background:#dbeafe; color:#1e40af; }
+.defense-submitted { background:#e0e7ff; color:#3730a3; }
+.defense-expired { background:#fee2e2; color:#991b1b; }
+.defense-reviewed { background:#f3f4f6; color:#374151; }
+.defense-verdict-passed { background:#d1fae5; color:#065f46; }
+.defense-verdict-failed { background:#fee2e2; color:#991b1b; }
+.defense-meta { font-size:.82rem; color:#6b7280; }
+.defense-warn { color:#b45309; font-weight:600; }
+.defense-qa { margin:.25rem 0 .5rem; padding-left:1.25rem; }
+.defense-qa li { margin-bottom:.6rem; }
+.defense-q { font-weight:600; color:#111827; }
+.defense-a { margin-top:.25rem; padding:.5rem .7rem; background:#f9fafb; border-left:3px solid #818cf8; border-radius:6px; white-space:normal; }
+.defense-a-empty { color:#9ca3af; font-style:italic; border-left-color:#d1d5db; }
+.defense-comment { margin-top:.4rem; font-size:.88rem; color:#374151; }
+.defense-review textarea, #defenseQuestions textarea { width:100%; box-sizing:border-box; padding:.5rem .7rem; border:1.5px solid #e5e7eb; border-radius:8px; font-size:.9rem; resize:vertical; margin-bottom:.5rem; font-family:inherit; }
+.defense-verdicts { display:flex; gap:1rem; margin:.5rem 0; font-size:.9rem; }
+.defense-row { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; margin:.5rem 0; font-size:.88rem; }
+.defense-row select { margin-left:.35rem; padding:.3rem .5rem; border:1.5px solid #e5e7eb; border-radius:6px; }
+.defense-note { font-size:.8rem; color:#6b7280; }
+.defense-small { padding:.35rem .8rem; font-size:.85rem; }
+.defense-ok { color:#059669; font-weight:700; } .defense-bad { color:#dc2626; font-weight:700; }
+.defense-go { display:inline-block; margin-top:.25rem; }
+.defense-new summary { cursor:pointer; font-weight:600; color:#4f46e5; margin-bottom:.75rem; }
+body.dark-mode .defense-card { background:#1e293b; border-color:#334155; }
+body.dark-mode .defense-session { border-color:#334155; }
+body.dark-mode .defense-q { color:#e2e8f0; }
+body.dark-mode .defense-a { background:#0f172a; color:#cbd5e1; }
+body.dark-mode .defense-comment { color:#cbd5e1; }
+body.dark-mode .defense-review textarea, body.dark-mode #defenseQuestions textarea,
+body.dark-mode .defense-row select { background:#0f172a; color:#e2e8f0; border-color:#334155; }
+body.dark-mode .defense-title, body.dark-mode .defense-new summary { color:#a5b4fc; }
+</style>
+{% endif %}

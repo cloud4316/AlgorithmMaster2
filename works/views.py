@@ -1338,7 +1338,17 @@ def solution_detail(request, solution_id):
         solution.save(update_fields=['status'])
     from works.models import CodeCheck
     last_check = CodeCheck.objects.filter(solution=solution).order_by('-created_at').first()
+    # Быстрая защита выдаётся один раз на работу — показываем её у любой попытки
+    DefenseSession, _ = _defense_models()
+    defenses = [d.refresh_status() for d in DefenseSession.objects.filter(
+        Q(solution=solution) | Q(solution__in=user_solutions, per_question_sec__isnull=False, teacher__isnull=True)
+    ).distinct().prefetch_related('questions')]
+    from .models import WorkQuestion
+    defense_pool = list(WorkQuestion.objects.filter(work=solution.work, is_active=True)
+                        .values_list('text', flat=True)) if request.user.is_staff else []
     return render(request, 'works/solution_detail.html', {
+        'defenses': defenses,
+        'defense_pool': defense_pool,
         'solution': solution,
         'solution_code': code,
         'solution_code_json': _safe_json(code or ''),
@@ -4286,3 +4296,309 @@ def generate_title_page(request):
     )
     response['Content-Disposition'] = f'attachment; filename*=UTF-8\'\'{work_title[:40].replace(" ","_")}.docx'
     return response
+
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ЗАЩИТА РАБОТЫ: вопросы преподавателя с ограничением времени
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _defense_models():
+    from .models import DefenseSession, DefenseQuestion
+    return DefenseSession, DefenseQuestion
+
+
+QUICK_DEFENSE_QUESTIONS = 4     # сколько вопросов из пула выдаётся при сдаче
+QUICK_DEFENSE_SECONDS = 30      # секунд на один вопрос
+QUICK_DEFENSE_START_MIN = 10    # за сколько минут после сдачи нужно начать
+
+
+def _create_quick_defense(solution, start_minutes=QUICK_DEFENSE_START_MIN):
+    """При первой сдаче работы выдаёт случайные вопросы из пула. Один раз на работу."""
+    import random as _random
+    from .models import WorkQuestion
+    DefenseSession, DefenseQuestion = _defense_models()
+    if solution.student.is_staff:
+        return None
+    pool = list(WorkQuestion.objects.filter(work=solution.work, is_active=True))
+    if not pool:
+        return None
+    if DefenseSession.objects.filter(solution__student=solution.student, solution__work=solution.work,
+                                     per_question_sec__isnull=False, teacher__isnull=True).exists():
+        return None
+    picked = _random.sample(pool, min(QUICK_DEFENSE_QUESTIONS, len(pool)))
+    session = DefenseSession.objects.create(
+        solution=solution, teacher=None, per_question_sec=QUICK_DEFENSE_SECONDS,
+        time_limit_min=1, start_deadline=timezone.now() + timedelta(minutes=start_minutes),
+    )
+    DefenseQuestion.objects.bulk_create([
+        DefenseQuestion(session=session, order=i, text=q.text, accepted=q.accepted)
+        for i, q in enumerate(picked)
+    ])
+    return session
+
+
+def _clamp_int(raw, default, lo, hi):
+    try:
+        return max(lo, min(hi, int(raw)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _defense_back(solution):
+    from django.urls import reverse
+    return reverse('solution_detail', args=[solution.id]) + '#defense'
+
+
+@_staff_required
+@require_http_methods(['POST'])
+def defense_create(request, solution_id):
+    DefenseSession, DefenseQuestion = _defense_models()
+    solution = get_object_or_404(Solution, id=solution_id)
+    back = _defense_back(solution)
+    questions = [q.strip()[:1000] for q in request.POST.getlist('questions') if q.strip()][:10]
+    if not questions:
+        messages.error(request, 'Добавьте хотя бы один вопрос.')
+        return redirect(back)
+    for s in solution.defenses.filter(status__in=['pending', 'active']):
+        s.refresh_status()
+    if solution.defenses.filter(status__in=['pending', 'active']).exists():
+        messages.error(request, 'У студента уже есть незавершённая защита по этому решению.')
+        return redirect(back)
+
+    raw_limit = request.POST.get('time_limit', '')
+    per_q = None
+    if raw_limit.startswith('q'):
+        # Режим «по одному вопросу»: секунды на каждый
+        per_q = _clamp_int(raw_limit[1:], 15, 5, 300)
+        limit = 1
+    else:
+        limit = _clamp_int(raw_limit, 10, 1, 120)
+    hours = _clamp_int(request.POST.get('start_hours'), 48, 1, 720)
+    session = DefenseSession.objects.create(
+        solution=solution, teacher=request.user, time_limit_min=limit, per_question_sec=per_q,
+        start_deadline=timezone.now() + timedelta(hours=hours),
+    )
+    limit_text = f'{per_q} сек на каждый вопрос' if per_q else f'{limit} мин'
+    DefenseQuestion.objects.bulk_create(
+        [DefenseQuestion(session=session, order=i, text=q) for i, q in enumerate(questions)]
+    )
+    deadline_local = timezone.localtime(session.start_deadline)
+    Notification.send(
+        user=solution.student, n_type='info',
+        title=f'Вопросы на защиту: «{solution.work.title}»',
+        message=(f'Вопросов: {len(questions)}. Начните до {deadline_local:%d.%m %H:%M}. '
+                 f'После начала на ответы: {limit_text}.'),
+        link=f'/defense/{session.id}/',
+    )
+    _notify_email(
+        solution.student, f'Вопросы на защиту: «{solution.work.title}»',
+        f'Преподаватель отправил вопросы по вашей работе. Начните до {deadline_local:%d.%m %H:%M}; '
+        f'после начала на ответы: {limit_text}.',
+    )
+    messages.success(request, f'Вопросы отправлены студенту ({len(questions)} шт., {limit_text}).')
+    return redirect(back)
+
+
+@_staff_required
+@require_http_methods(['POST'])
+def defense_suggest(request, solution_id):
+    """Черновик вопросов от ИИ по коду студента."""
+    from .ai_checker import ai_defense_questions
+    solution = get_object_or_404(Solution, id=solution_id)
+    code = _read_solution_code(solution) or ''
+    questions = ai_defense_questions(code, solution.work)
+    if not questions:
+        return JsonResponse({'status': 'error',
+                             'message': 'ИИ не смог предложить вопросы (Ollama недоступна или код пустой).'})
+    return JsonResponse({'status': 'ok', 'questions': questions})
+
+
+@_staff_required
+@require_http_methods(['POST'])
+def defense_delete(request, session_id):
+    DefenseSession, _ = _defense_models()
+    session = get_object_or_404(DefenseSession, id=session_id)
+    back = _defense_back(session.solution)
+    session.refresh_status()
+    if session.status not in ('pending', 'expired'):
+        messages.error(request, 'Защиту, которую студент уже начал, удалить нельзя.')
+        return redirect(back)
+    session.delete()
+    messages.success(request, 'Вопросы отозваны.')
+    return redirect(back)
+
+
+@login_required
+def my_defenses(request):
+    """Список защит студента: что нужно пройти и итоги."""
+    DefenseSession, _ = _defense_models()
+    sessions = [d.refresh_status() for d in DefenseSession.objects.filter(solution__student=request.user)
+                .select_related('solution__work').prefetch_related('questions')
+                .order_by('solution__work__order')]
+    todo = [d for d in sessions if d.status in ('pending', 'active')]
+    done = [d for d in sessions if d.status not in ('pending', 'active')]
+    return render(request, 'works/my_defenses.html', {'todo': todo, 'done': done})
+
+
+@login_required
+def defense_take(request, session_id):
+    DefenseSession, _ = _defense_models()
+    session = get_object_or_404(
+        DefenseSession.objects.select_related('solution__work', 'solution__student'), id=session_id)
+    is_owner = session.solution.student_id == request.user.id
+    if not is_owner and not request.user.is_staff:
+        return redirect('home')
+    session.refresh_status()
+
+    if request.method == 'POST' and request.POST.get('action') == 'start':
+        if is_owner and session.status == 'pending':
+            session.started_at = timezone.now()
+            session.status = 'active'
+            session.save(update_fields=['started_at', 'status'])
+        return redirect(request.path)
+
+    # Вопросы скрыты до старта: заранее их не увидеть
+    show_questions = request.user.is_staff or session.status != 'pending'
+    return render(request, 'works/defense.html', {
+        'session': session,
+        'questions': session.questions.all() if show_questions else [],
+        'question_count': session.questions.count(),
+        'seconds_left': session.seconds_left(),
+        'is_owner': is_owner,
+        'auto_score': session.auto_score if session.status not in ('pending', 'active') else None,
+    })
+
+
+@login_required
+@require_http_methods(['POST'])
+def defense_save(request, session_id):
+    """Автосохранение черновика и финальная отправка. Срок проверяет сервер."""
+    import json as _json
+    DefenseSession, _ = _defense_models()
+    session = get_object_or_404(DefenseSession, id=session_id, per_question_sec__isnull=True)
+    if session.solution.student_id != request.user.id:
+        return JsonResponse({'status': 'error', 'message': 'Нет доступа'}, status=403)
+    if not session.accepts_answers():
+        session.refresh_status()
+        return JsonResponse({'status': 'closed', 'message': 'Время вышло — засчитаны последние сохранённые ответы.'})
+
+    try:
+        answers = _json.loads(request.POST.get('answers', '{}'))
+    except ValueError:
+        answers = {}
+    if isinstance(answers, dict):
+        for q in session.questions.all():
+            text = answers.get(str(q.id))
+            if isinstance(text, str) and text != q.answer:
+                q.answer = text[:5000]
+                q.save(update_fields=['answer'])
+    session.focus_loss_count = max(session.focus_loss_count,
+                                   _clamp_int(request.POST.get('focus_loss'), 0, 0, 10000))
+    fields = ['focus_loss_count']
+    final = request.POST.get('final') == '1'
+    if final:
+        session.status = 'submitted'
+        session.submitted_at = min(timezone.now(), session.expires_at)
+        fields += ['status', 'submitted_at']
+    session.save(update_fields=fields)
+
+    if final and session.teacher:
+        st = session.solution.student
+        Notification.send(
+            user=session.teacher, n_type='info',
+            title=f'Ответы на защиту: {st.last_name} {st.first_name}',
+            message=f'«{session.solution.work.title}», время ответа {session.time_spent_fmt}.',
+            link=f'/solution/{session.solution_id}/#defense',
+        )
+    return JsonResponse({'status': 'submitted' if final else 'ok', 'seconds_left': session.seconds_left()})
+
+
+def _quick_close_expired(session, q):
+    """Закрывает вопрос, если его время вышло (ответ остаётся пустым)."""
+    limit = timedelta(seconds=session.per_question_sec + session.QUESTION_GRACE)
+    if q.shown_at and not q.answered_at and timezone.now() > q.shown_at + limit:
+        q.answered_at = q.shown_at + timedelta(seconds=session.per_question_sec)
+        q.save(update_fields=['answered_at'])
+        return True
+    return False
+
+
+@login_required
+@require_http_methods(['POST'])
+def defense_next(request, session_id):
+    """Быстрая защита: принимает ответ на текущий вопрос и выдаёт следующий.
+    Вопрос показывается один раз; время на каждый считает сервер."""
+    DefenseSession, _ = _defense_models()
+    session = get_object_or_404(DefenseSession, id=session_id, per_question_sec__isnull=False)
+    if session.solution.student_id != request.user.id:
+        return JsonResponse({'status': 'error', 'message': 'Нет доступа'}, status=403)
+    session.focus_loss_count = max(session.focus_loss_count,
+                                   _clamp_int(request.POST.get('focus_loss'), 0, 0, 10000))
+    session.save(update_fields=['focus_loss_count'])
+    session.refresh_status()
+    if session.status != 'active':
+        return JsonResponse({'status': 'done'})
+
+    now = timezone.now()
+    qs = list(session.questions.all())
+    current = next((q for q in qs if q.shown_at and not q.answered_at), None)
+    if current and _quick_close_expired(session, current):
+        current = None
+    elif current and request.POST.get('qid') == str(current.id):
+        # Ответ на текущий вопрос (в том числе автоотправка по истечении времени)
+        current.answer = request.POST.get('answer', '').strip()[:500]
+        current.answered_at = now
+        current.save(update_fields=['answer', 'answered_at'])
+        current = None
+
+    if current is None:
+        current = next((q for q in qs if not q.shown_at), None)
+        if current is None:
+            session.refresh_status()
+            if session.teacher:
+                st = session.solution.student
+                Notification.send(
+                    user=session.teacher, n_type='info',
+                    title=f'Ответы на защиту: {st.last_name} {st.first_name}',
+                    message=f'«{session.solution.work.title}»',
+                    link=f'/solution/{session.solution_id}/#defense',
+                )
+            return JsonResponse({'status': 'done'})
+        current.shown_at = now
+        current.save(update_fields=['shown_at'])
+
+    left = session.per_question_sec - (now - current.shown_at).total_seconds()
+    return JsonResponse({
+        'status': 'question',
+        'qid': current.id,
+        'text': current.text,
+        'number': qs.index(current) + 1,
+        'total': len(qs),
+        'seconds_left': max(0, round(left, 1)),
+    })
+
+
+@_staff_required
+@require_http_methods(['POST'])
+def defense_review(request, session_id):
+    DefenseSession, _ = _defense_models()
+    session = get_object_or_404(DefenseSession, id=session_id)
+    back = _defense_back(session.solution)
+    session.refresh_status()
+    verdict = request.POST.get('verdict', '')
+    if verdict not in ('passed', 'failed') or session.status in ('pending', 'active'):
+        messages.error(request, 'Оценить можно только сданную или просроченную защиту.')
+        return redirect(back)
+    session.verdict = verdict
+    session.teacher_comment = request.POST.get('comment', '').strip()[:2000]
+    session.status = 'reviewed'
+    session.save(update_fields=['verdict', 'teacher_comment', 'status'])
+    Notification.send(
+        user=session.solution.student, n_type='graded',
+        title=f'Защита «{session.solution.work.title}»: {session.get_verdict_display().lower()}',
+        message=session.teacher_comment[:200],
+        link=f'/defense/{session.id}/',
+    )
+    messages.success(request, f'Защита отмечена: {session.get_verdict_display()}.')
+    return redirect(back)

@@ -1,0 +1,67 @@
+{% extends 'works/base.html' %}
+{% block title %}Мои защиты{% endblock %}
+{% block content %}
+<div class="md-page">
+  <h1 class="md-h1"><i class="fas fa-user-shield"></i> Защита работ</h1>
+  <p class="md-sub">Короткие вопросы по сданным работам. Каждый вопрос показывается один раз, время на ответ ограничено.</p>
+
+  {% if not user.is_staff %}
+  <details class="md-help" {% if todo %}open{% endif %}>
+    <summary><i class="fas fa-circle-info"></i> Как проходит защита</summary>
+    <ol>
+      <li>Откройте работу из списка «Нужно пройти» и нажмите «Начать».</li>
+      <li>Вопросы появляются по одному, всего 4. На каждый — 30 секунд.</li>
+      <li>Ответ короткий: число, слово или строка кода. Enter или «Ответить» — отправить.</li>
+      <li>Время вышло — отправляется то, что успели ввести. Пустое поле не засчитывается.</li>
+    </ol>
+    <p>Вопрос показывается один раз, пройти заново нельзя. Не обновляйте страницу и не уходите с вкладки — уходы видит преподаватель. Регистр букв и лишние пробелы не важны.</p>
+  </details>
+  {% endif %}
+
+  <h2 class="md-h2">Нужно пройти{% if todo %} — {{ todo|length }}{% endif %}</h2>
+  {% for d in todo %}
+  <a href="{% url 'defense_take' d.id %}" class="md-row md-todo">
+    <span class="md-title">{{ d.solution.work.title }}</span>
+    <span class="md-meta">
+      {{ d.questions.all|length }} вопр.{% if d.is_quick %} · {{ d.per_question_sec }} сек на вопрос{% else %} · {{ d.time_limit_min }} мин{% endif %}
+      · {% if d.status == 'active' %}<strong>идёт — продолжить</strong>{% else %}начать до {{ d.start_deadline|date:"d.m H:i" }}{% endif %}
+    </span>
+    <span class="md-go">Начать <i class="fas fa-arrow-right"></i></span>
+  </a>
+  {% empty %}
+  <p class="md-empty">Всё пройдено.</p>
+  {% endfor %}
+
+  {% if done %}
+  <h2 class="md-h2">Пройдено</h2>
+  {% for d in done %}
+  <a href="{% url 'defense_take' d.id %}" class="md-row">
+    <span class="md-title">{{ d.solution.work.title }}</span>
+    <span class="md-meta">{{ d.get_status_display }}{% if d.verdict %} · {{ d.get_verdict_display }}{% endif %}</span>
+  </a>
+  {% endfor %}
+  {% endif %}
+</div>
+<style>
+.md-page { max-width:820px; margin:0 auto; padding:1.5rem 1rem 3rem; }
+.md-h1 { margin:0 0 .25rem; font-size:1.6rem; }
+.md-sub { color:#6b7280; margin:0 0 1.5rem; }
+.md-h2 { font-size:1.1rem; margin:1.5rem 0 .75rem; }
+.md-row { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem 1rem; padding:.85rem 1.1rem; margin-bottom:.6rem;
+  background:#fff; border:1px solid #e5e7eb; border-radius:12px; text-decoration:none; color:inherit; }
+.md-row:hover { border-color:#818cf8; }
+.md-todo { border-left:4px solid #f59e0b; }
+.md-title { font-weight:600; color:#111827; flex:1 1 260px; }
+.md-meta { font-size:.85rem; color:#6b7280; }
+.md-go { color:#4f46e5; font-weight:600; font-size:.9rem; }
+.md-empty { color:#6b7280; }
+.md-help { background:#eef2ff; border:1px solid #c7d2fe; border-radius:12px; padding:.8rem 1.1rem; margin-bottom:1rem; font-size:.92rem; }
+.md-help summary { cursor:pointer; font-weight:600; color:#4338ca; }
+.md-help ol { margin:.6rem 0 .4rem 1.2rem; padding:0; }
+.md-help p { margin:0; color:#4b5563; }
+body.dark-mode .md-help { background:#1e1b4b; border-color:#3730a3; }
+body.dark-mode .md-help p { color:#cbd5e1; }
+body.dark-mode .md-row { background:#1e293b; border-color:#334155; }
+body.dark-mode .md-title { color:#e2e8f0; }
+</style>
+{% endblock %}
