@@ -1,0 +1,99 @@
+{% extends 'works/base.html' %}
+{% block title %}Сдача курсовой работы{% endblock %}
+{% block content %}
+<div class="page" style="max-width:640px;margin:2rem auto">
+  <div class="card animate-in">
+    <div class="card-header">
+      <h2 style="margin:0;font-size:1.15rem"><i class="fas fa-file-upload" style="color:var(--primary)"></i> Сдача курсовой работы</h2>
+    </div>
+    <div class="card-body">
+      <div style="margin-bottom:1.2rem;padding:1rem;background:var(--bg-secondary);border-radius:var(--radius);border-left:4px solid var(--primary)">
+        <div class="font-semibold" style="margin-bottom:.3rem">{{ cw.title }}</div>
+        {% if cw.description %}<div class="text-muted text-sm">{{ cw.description }}</div>{% endif %}
+        {% if cw.deadline %}<div class="text-sm" style="margin-top:.4rem">Срок: <strong>{{ cw.deadline|date:"d.m.Y" }}</strong></div>{% endif %}
+      </div>
+
+      <!-- Статус и решение преподавателя -->
+      {% if cw.status != 'assigned' %}
+      <div style="margin-bottom:1rem;padding:.8rem 1rem;border-radius:var(--radius);border:1px solid {{ cw.status_color }}44;background:{{ cw.status_color }}11">
+        <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
+          <span style="background:{{ cw.status_color }}22;color:{{ cw.status_color }};padding:.2rem .65rem;border-radius:20px;font-size:.78rem;font-weight:600">
+            {{ cw.get_status_display }}
+          </span>
+          {% if cw.grade %}
+          <span style="font-weight:700;color:{{ cw.status_color }}">Оценка: {{ cw.grade }}</span>
+          {% endif %}
+        </div>
+        {% if cw.teacher_note %}
+        <div style="margin-top:.5rem;font-size:.9rem;white-space:pre-line">
+          <strong>Комментарий преподавателя:</strong><br>{{ cw.teacher_note }}
+        </div>
+        {% endif %}
+        {% if cw.status == 'rejected' %}
+        <div class="text-sm" style="margin-top:.5rem;color:#92400e">
+          <i class="fas fa-info-circle"></i> Доработайте работу и загрузите новый файл — он заменит текущий, и работа снова попадёт на проверку.
+        </div>
+        {% elif cw.status == 'defended' %}
+        <div class="text-sm" style="margin-top:.5rem;color:#065f46">
+          <i class="fas fa-check-circle"></i> Работа принята, повторная отправка не требуется.
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      {% if cw.submitted_file %}
+      <div style="margin-bottom:1rem;padding:.8rem 1rem;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:var(--radius)">
+        <i class="fas fa-check-circle" style="color:#10b981"></i>
+        Уже загружен файл: <a href="{{ cw.submitted_file.url }}" target="_blank">{{ cw.submitted_file.name|slice:"11:" }}</a>
+        <div class="text-muted text-sm" style="margin-top:.2rem">Загрузив новый файл, вы замените старый (старая версия сохранится в истории).</div>
+      </div>
+      {% endif %}
+
+      {% if cw.versions.exists %}
+      <div style="margin-bottom:1rem;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden">
+        <div style="padding:.6rem .9rem;background:var(--bg-secondary);font-weight:600;font-size:.88rem">
+          <i class="fas fa-history"></i> История отправок ({{ cw.versions.count }} прежн. верс.)
+        </div>
+        {% for v in cw.versions.all %}
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:.75rem;padding:.5rem .9rem;border-top:1px solid var(--border);font-size:.85rem;flex-wrap:wrap">
+          <span style="color:#6b7280">v{{ forloop.revcounter }}</span>
+          <span style="flex:1;word-break:break-all">{{ v.filename }}</span>
+          <span style="color:#6b7280">{{ v.submitted_at|date:"d.m.Y H:i" }}</span>
+          <a href="{{ v.file.url }}" target="_blank" style="color:#667eea"><i class="fas fa-download"></i></a>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if messages %}
+      {% for msg in messages %}
+      <div class="alert alert-{% if msg.tags == 'error' %}danger{% else %}{{ msg.tags }}{% endif %}" style="margin-bottom:1rem">{{ msg }}</div>
+      {% endfor %}
+      {% endif %}
+
+      <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        {% if show_title_field %}
+        <div style="margin-bottom:1.2rem">
+          <label class="font-semibold" style="display:block;margin-bottom:.5rem">Тема курсовой работы</label>
+          <input type="text" name="title" placeholder="Введите тему..." required
+                 style="display:block;width:100%;padding:.6rem .8rem;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg-secondary);color:var(--text)">
+        </div>
+        {% endif %}
+        <div style="margin-bottom:1.2rem">
+          <label class="font-semibold" style="display:block;margin-bottom:.5rem">Файл курсовой работы</label>
+          <input type="file" name="cw_file" accept=".pdf,.docx,.doc,.zip"
+                 style="display:block;width:100%;padding:.6rem;border:2px dashed var(--border);border-radius:var(--radius);background:var(--bg-secondary);cursor:pointer">
+          <div class="text-muted text-sm" style="margin-top:.4rem">Форматы: PDF, DOCX, DOC, ZIP</div>
+        </div>
+        <div style="display:flex;gap:1rem">
+          <button type="submit" class="btn btn-primary" style="flex:1">
+            <i class="fas fa-upload"></i> Отправить на проверку
+          </button>
+          <a href="{% url 'home' %}" class="btn btn-ghost">Отмена</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

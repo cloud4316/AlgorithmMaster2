@@ -87,6 +87,8 @@ urlpatterns = [
     path('teacher/coursework/assign/',             views.coursework_assign, name='coursework_assign'),
     path('teacher/coursework/<int:cw_id>/edit/',   views.coursework_assign, name='coursework_edit'),
     path('teacher/coursework/<int:cw_id>/delete/', views.coursework_delete, name='coursework_delete'),
+    path('coursework/<int:cw_id>/submit/',         views.coursework_submit,         name='coursework_submit'),
+    path('coursework/submit/',                     views.coursework_submit_new,     name='coursework_submit_new'),
 
     # ── Журнал и ручная проверка (преподаватель) ──────────────────────────────────
     path('teacher/gradebook/',                    views.gradebook,          name='gradebook'),

@@ -261,6 +261,17 @@ def home(request):  # Публичная страница — @login_required н
         subj_lessons_count = sum(m.lessons.count() for m in subj_modules[:50])
         subj_quizzes_count = Quiz.objects.filter(is_active=True, module__subject=current_subject).count()
 
+        # Курсовая работа для МПС студентов (карточка показывается независимо от выбранного предмета)
+        my_course_work = None
+        show_cw_button = False
+        if not request.user.is_staff:
+            mcu_subject = Subject.objects.filter(slug='mcu', is_active=True).first()
+            if mcu_subject and subjects.filter(pk=mcu_subject.pk).exists():
+                my_course_work = CourseWork.objects.filter(
+                    student=request.user, subject=mcu_subject
+                ).order_by('-assigned_at').first()
+                show_cw_button = True
+
         context = {
             'progress': progress,
             'current_subject': current_subject,
@@ -274,6 +285,8 @@ def home(request):  # Публичная страница — @login_required н
             'subjects': subjects,
             'announcements': announcements,
             'current_subject_slug': subject_slug,
+            'my_course_work': my_course_work,
+            'show_cw_button': show_cw_button,
         }
     else:
         context = {
@@ -3318,6 +3331,36 @@ def circuit_solutions_list(request):
 # КУРСОВЫЕ РАБОТЫ
 # ══════════════════════════════════════════════════════════════════════════════
 
+def _archive_coursework_file(cw):
+    """Перед заменой файла курсовой сохраняет старую версию в историю."""
+    if not cw.submitted_file:
+        return
+    import os as _os
+    from django.core.files.base import ContentFile
+    try:
+        old_path = cw.submitted_file.path
+        if not _os.path.exists(old_path):
+            return
+        with open(old_path, 'rb') as f:
+            data = f.read()
+        ver = CourseWorkVersion(coursework=cw)
+        ver.file.save(_os.path.basename(old_path), ContentFile(data), save=True)
+    except Exception:
+        logger.exception('coursework version archive failed')
+
+
+def _notify_staff_coursework_submitted(student, cw, filename):
+    """Уведомить всех преподавателей о сдаче курсовой."""
+    student_name = f'{student.last_name} {student.first_name}'.strip() or student.username
+    for teacher in User.objects.filter(is_staff=True, is_active=True):
+        Notification.send(
+            user=teacher, n_type='info',
+            title='Курсовая сдана на проверку',
+            message=f'{student_name} загрузил(а) файл «{filename}» по теме «{cw.title}».',
+            link='/teacher/coursework/',
+        )
+
+
 @_staff_required
 def coursework_list(request):
     """Список всех курсовых работ (учитель)."""
@@ -3398,6 +3441,82 @@ def coursework_delete(request, cw_id):
     cw.delete()
     messages.success(request, 'Курсовая удалена.')
     return redirect('coursework_list')
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def coursework_submit_new(request):
+    """Студент сдаёт курсовую без предварительного назначения преподавателем."""
+    subject = Subject.objects.filter(slug='mcu', is_active=True).first()
+    if not subject:
+        messages.error(request, 'Предмет МПС не найден.')
+        return redirect('home')
+
+    # Ищем существующую запись или создаём
+    cw = CourseWork.objects.filter(student=request.user, subject=subject).order_by('-assigned_at').first()
+
+    if request.method == 'POST':
+        uploaded = request.FILES.get('cw_file')
+        title = request.POST.get('title', '').strip() or 'Курсовая работа'
+        if not uploaded:
+            messages.error(request, 'Выберите файл для загрузки.')
+            return render(request, 'works/coursework_submit.html', {'cw': cw, 'subject': subject})
+        ext = uploaded.name.rsplit('.', 1)[-1].lower() if '.' in uploaded.name else ''
+        if ext not in ('pdf', 'docx', 'doc', 'zip'):
+            messages.error(request, 'Допустимые форматы: pdf, docx, doc, zip.')
+            return render(request, 'works/coursework_submit.html', {'cw': cw, 'subject': subject})
+        if cw is None:
+            cw = CourseWork(student=request.user, subject=subject, title=title)
+        elif title != 'Курсовая работа':
+            cw.title = title
+        _archive_coursework_file(cw)
+        cw.submitted_file = uploaded
+        cw.status = 'submitted'
+        cw.save()
+        Notification.send(
+            user=request.user, n_type='success',
+            title='Курсовая сдана на проверку',
+            message=f'Файл «{uploaded.name}» загружен.',
+        )
+        _notify_staff_coursework_submitted(request.user, cw, uploaded.name)
+        messages.success(request, 'Файл загружен. Курсовая отправлена на проверку!')
+        return redirect('home')
+
+    return render(request, 'works/coursework_submit.html', {'cw': cw, 'subject': subject, 'show_title_field': cw is None})
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def coursework_submit(request, cw_id):
+    """Студент сдаёт файл курсовой работы на проверку."""
+    cw = get_object_or_404(CourseWork, id=cw_id, student=request.user)
+    if cw.status == 'defended':
+        messages.info(request, 'Курсовая уже защищена.')
+        return redirect('home')
+
+    if request.method == 'POST':
+        uploaded = request.FILES.get('cw_file')
+        if not uploaded:
+            messages.error(request, 'Выберите файл для загрузки.')
+            return redirect('coursework_submit', cw_id=cw_id)
+        ext = uploaded.name.rsplit('.', 1)[-1].lower() if '.' in uploaded.name else ''
+        if ext not in ('pdf', 'docx', 'doc', 'zip'):
+            messages.error(request, 'Допустимые форматы: pdf, docx, doc, zip.')
+            return redirect('coursework_submit', cw_id=cw_id)
+        _archive_coursework_file(cw)
+        cw.submitted_file = uploaded
+        cw.status = 'submitted'
+        cw.save(update_fields=['submitted_file', 'status'])
+        Notification.send(
+            user=request.user, n_type='success',
+            title='Курсовая сдана на проверку',
+            message=f'Файл «{uploaded.name}» загружен.',
+        )
+        _notify_staff_coursework_submitted(request.user, cw, uploaded.name)
+        messages.success(request, 'Файл загружен. Курсовая отправлена на проверку!')
+        return redirect('home')
+
+    return render(request, 'works/coursework_submit.html', {'cw': cw})
 
 
 # ══════════════════════════════════════════════════════════════════════════════
