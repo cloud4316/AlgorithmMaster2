@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <title>PyGrid</title>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="/static/vendor/fonts/fonts.css" rel="stylesheet">
 <style>
 :root{
   --bg:#0d0f1a;--panel:#13162a;--panel2:#1a1d35;--border:#252845;
@@ -59,6 +59,7 @@ input[type=range]#speed{width:55px;accent-color:var(--accent)}
 .lv-dot.active{border-color:var(--accent);color:var(--accent);background:rgba(124,106,247,.15)}
 .lv-dot.done{border-color:var(--success);background:rgba(82,214,138,.12);color:var(--success)}
 .lv-dot.locked{opacity:.3;cursor:not-allowed}
+.lv-dot.available{border-color:var(--accent);opacity:.55}
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .shake{animation:shake .28s}
 ::-webkit-scrollbar{width:3px;height:3px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
@@ -344,11 +345,30 @@ get_direction()  # направление: 'N', 'E', 'S', 'W'</pre>
   </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt-stdlib.js"></script>
+<script src="/static/vendor/three.js/r128/three.min.js"></script>
+<script src="/static/vendor/skulpt@1.2.0/dist/skulpt.min.js"></script>
+<script src="/static/vendor/skulpt@1.2.0/dist/skulpt-stdlib.js"></script>
 <script>
 'use strict';
+const IS_STAFF = {% if staff_mode %}true{% else %}false{% endif %};
+
+// Прогресс в localStorage — отдельно для каждой учётки (на общих ПК не смешивается).
+const PG = 'pygrid2_u{{ request.user.id }}';
+(function migrateLegacy(){
+  // Старый общий прогресс забираем, только если он совпадает с результатом этой учётки на сервере.
+  try{
+    if(localStorage.getItem(PG)!==null) return;
+    const legacy=localStorage.getItem('pygrid2');
+    if(legacy===null) return;
+    const rounds=JSON.parse(legacy).filter(s=>s&&s[0]).length;
+    const serverRounds={{ pygrid_server_rounds|default:0 }};
+    if(!rounds || rounds!==serverRounds) return;
+    Object.keys(localStorage).filter(k=>k==='pygrid2'||/^pygrid2_(steps|theory|code_\d+)$/.test(k)).forEach(k=>{
+      localStorage.setItem(PG+k.slice('pygrid2'.length), localStorage.getItem(k));
+      localStorage.removeItem(k);
+    });
+  }catch(e){}
+})();
 
 // ─── LEVELS ──────────────────────────────────────────────────────────────────
 const LEVELS = [
@@ -670,7 +690,7 @@ hints:['go_to(tx, ty): сначала выровняй X (иди вправо/в
 task:"Большой случайный лабиринт. Алгоритм правой руки не всегда работает — нужна логика.",
 grid:`..#...#..#..
 .#.##.#.##..
-.....#....#.
+..........#.
 .##.##.#..#.
 ....#....##.
 .#.##.#.#...
@@ -1303,10 +1323,10 @@ const MIN_READ_SEC=60;    // минимум 60 секунд на чтение
 let theoryState={readPct:0,openedAt:0,quizDone:false};
 
 function loadTheoryDone(){
-  try{return JSON.parse(localStorage.getItem('pygrid2_theory')||'{}');}catch(e){return {};}
+  try{return JSON.parse(localStorage.getItem(PG+'_theory')||'{}');}catch(e){return {};}
 }
 function saveTheoryDone(){
-  try{localStorage.setItem('pygrid2_theory',JSON.stringify({done:true,ts:Date.now()}));}catch(e){}
+  try{localStorage.setItem(PG+'_theory',JSON.stringify({done:true,ts:Date.now()}));}catch(e){}
 }
 
 function openTheory(){
@@ -1441,7 +1461,7 @@ function showNextHint(){
 // ─── RUN CODE ─────────────────────────────────────────────────────────────────
 function runCode(){
   const code=document.getElementById('code').value;
-  try{localStorage.setItem('pygrid2_code_'+currentLevel,code);}catch(e){}
+  try{localStorage.setItem(PG+'_code_'+currentLevel,code);}catch(e){}
 
   if(!code.trim())return;
   const lvl=G.lvl;
@@ -1487,23 +1507,23 @@ function checkWin(){
 }
 
 // ─── PROGRESS ─────────────────────────────────────────────────────────────────
-function loadProg(){try{return JSON.parse(localStorage.getItem('pygrid2')||'[]');}catch(e){return [];}}
-function loadBestSteps(){try{return JSON.parse(localStorage.getItem('pygrid2_steps')||'{}');}catch(e){return {};}}
+function loadProg(){try{return JSON.parse(localStorage.getItem(PG)||'[]');}catch(e){return [];}}
+function loadBestSteps(){try{return JSON.parse(localStorage.getItem(PG+'_steps')||'{}');}catch(e){return {};}}
 function saveProgress(idx,stars){
   const p=loadProg();const prev=p[idx]||[false,false,false];
   p[idx]=stars.map((s,i)=>s||prev[i]);
   try{
     const sp=loadBestSteps();
     if(p[idx][0]&&(!sp[idx]||G.steps<sp[idx]))sp[idx]=G.steps;
-    localStorage.setItem('pygrid2_steps',JSON.stringify(sp));
-    localStorage.setItem('pygrid2',JSON.stringify(p));
+    localStorage.setItem(PG+'_steps',JSON.stringify(sp));
+    localStorage.setItem(PG,JSON.stringify(p));
   }catch(e){}
   // Отправляем счёт на сервер (без блокировки)
   try{
-    const allP=JSON.parse(localStorage.getItem('pygrid2')||'[]');
+    const allP=JSON.parse(localStorage.getItem(PG)||'[]');
     const rounds=allP.filter(s=>s&&s[0]).length;
     const totalStars=allP.reduce((a,s)=>a+(s?s.filter(Boolean).length:0),0);
-    const sp2=JSON.parse(localStorage.getItem('pygrid2_steps')||'[]');
+    const sp2=JSON.parse(localStorage.getItem(PG+'_steps')||'[]');
     const totalSteps=sp2.reduce((a,v)=>a+(v||0),0);
     fetch('/api/pygrid/score/',{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':getCsrf()},
       body:JSON.stringify({rounds_completed:rounds,stars_total:totalStars,best_steps:totalSteps})}).catch(()=>{});
@@ -1591,7 +1611,7 @@ function loadLevelUI(idx){
   document.getElementById('level-num').textContent='Раунд '+lvl.id+' / '+LEVELS.length;
   document.getElementById('level-title').textContent=lvl.title;
   document.getElementById('task-text').innerHTML=lvl.task;
-  const _saved=function(){try{return localStorage.getItem('pygrid2_code_'+idx);}catch(e){return null;}}();
+  const _saved=function(){try{return localStorage.getItem(PG+'_code_'+idx);}catch(e){return null;}}();
   document.getElementById('code').value=_saved!==null?_saved:(lvl.starter||'');
   const prog=loadProg();const stars=prog[idx]||[false,false,false];
   ['s1','s2','s3'].forEach((id,i)=>document.getElementById(id).classList.toggle('earned',!!stars[i]));
@@ -1602,10 +1622,11 @@ function loadLevelUI(idx){
 function refreshPicker(){
   const prog=loadProg();
   document.querySelectorAll('.lv-dot').forEach((d,i)=>{
-    d.classList.remove('active','done','locked');
+    d.classList.remove('active','done','locked','available');
     if(i===currentLevel)d.classList.add('active');
     else if(prog[i]&&prog[i][0])d.classList.add('done');
-    else if(i>0&&!(prog[i-1]&&prog[i-1][0]))d.classList.add('locked');
+    else if(!IS_STAFF&&i>0&&!(prog[i-1]&&prog[i-1][0]))d.classList.add('locked');
+    else if(IS_STAFF&&!(prog[i]&&prog[i][0])&&i!==currentLevel)d.classList.add('available');
   });
 }
 
@@ -1614,7 +1635,7 @@ function buildPicker(){
   LEVELS.forEach((lvl,i)=>{
     const d=document.createElement('button');d.className='lv-dot';d.textContent=i+1;d.title=lvl.title;
     d.addEventListener('click',()=>{
-      if(i>0&&!(loadProg()[i-1]&&loadProg()[i-1][0]))return;
+      if(!IS_STAFF&&i>0&&!(loadProg()[i-1]&&loadProg()[i-1][0]))return;
       currentLevel=i;loadLevelUI(i);
     });el.appendChild(d);
   });
@@ -1645,7 +1666,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   document.getElementById('btn-reset').addEventListener('click',()=>{
     if(G.running)return;
-    try{localStorage.removeItem('pygrid2_code_'+currentLevel);}catch(e){}
+    try{localStorage.removeItem(PG+'_code_'+currentLevel);}catch(e){}
     initLevel(G.lvl);document.getElementById('code').value=G.lvl.starter||'';
   });
   document.getElementById('btn-next').addEventListener('click',()=>{

@@ -2060,17 +2060,22 @@ def playground(request):
     return render(request, "works/playground.html", {"default_lang": lang})
 
 
+def _pygrid_rounds(user):
+    score = PyGridScore.objects.filter(user=user).first()
+    return score.rounds_completed if score else 0
+
+
 @_staff_required
 def pygrid_game(request):
     """PyGrid — обучающая игра (только для преподавателей)."""
-    return render(request, "works/pygrid.html")
+    return render(request, "works/pygrid.html", {"staff_mode": request.user.is_staff, "pygrid_server_rounds": _pygrid_rounds(request.user)})
 
 
 def pygrid_beta(request):
     """PyGrid — бета-доступ для студентов (только авторизованные)."""
     if not request.user.is_authenticated:
         return redirect(f'/login/?next={request.path}')
-    return render(request, "works/pygrid.html", {"beta_mode": True})
+    return render(request, "works/pygrid.html", {"beta_mode": True, "staff_mode": request.user.is_staff, "pygrid_server_rounds": _pygrid_rounds(request.user)})
 
 
 # ══════════════════════════════════════════════════════════════════════════════
