@@ -1700,11 +1700,12 @@ def _check_quiz_rate_limit(user, quiz) -> tuple[bool, int]:
 def quiz_detail(request, quiz_id):
     quiz = get_object_or_404(Quiz, id=quiz_id, is_active=True)
 
-    allowed, done, total = _theory_complete_for_quiz(request.user, quiz)
-    if not allowed:
-        return render(request, 'works/quiz_locked.html', {
-            'quiz': quiz, 'done': done, 'total': total,
-        })
+    if not request.user.is_staff:
+        allowed, done, total = _theory_complete_for_quiz(request.user, quiz)
+        if not allowed:
+            return render(request, 'works/quiz_locked.html', {
+                'quiz': quiz, 'done': done, 'total': total,
+            })
 
     _record_quiz_start(request, quiz_id)
 
@@ -1732,11 +1733,12 @@ def quiz_adaptive(request, quiz_id):
     import json as _json
     quiz = get_object_or_404(Quiz, id=quiz_id, is_active=True)
 
-    allowed, done, total = _theory_complete_for_quiz(request.user, quiz)
-    if not allowed:
-        return render(request, 'works/quiz_locked.html', {
-            'quiz': quiz, 'done': done, 'total': total,
-        })
+    if not request.user.is_staff:
+        allowed, done, total = _theory_complete_for_quiz(request.user, quiz)
+        if not allowed:
+            return render(request, 'works/quiz_locked.html', {
+                'quiz': quiz, 'done': done, 'total': total,
+            })
 
     import random as _random
     questions = list(quiz.questions.prefetch_related('choices').order_by('difficulty', 'order'))
@@ -1827,9 +1829,10 @@ def submit_quiz(request, quiz_id):
     quiz = get_object_or_404(Quiz, id=quiz_id, is_active=True)
     is_ajax = _is_ajax(request)
 
-    allowed, done, total_lessons = _theory_complete_for_quiz(request.user, quiz)
-    if not allowed:
-        return JsonResponse({'error': 'Сначала изучи всю теорию раздела.'}, status=403)
+    if not request.user.is_staff:
+        allowed, done, total_lessons = _theory_complete_for_quiz(request.user, quiz)
+        if not allowed:
+            return JsonResponse({'error': 'Сначала изучи всю теорию раздела.'}, status=403)
 
     questions = quiz.questions.prefetch_related('choices').all()
     total = questions.count()
@@ -3131,6 +3134,8 @@ def get_module_unlock_status(user, modules):
     Возвращает dict {module_id: is_unlocked}.
     Теория всегда читаема, тест модуля N требует прохождения теста N-1.
     """
+    if user.is_staff:
+        return {m.id: {'theory': True, 'quiz': True, 'locked': False} for m in modules}
     status = {}
     prev_passed = True  # первый модуль всегда открыт
 
