@@ -3,13 +3,14 @@ from django.db.models import Count, Avg
 from django.utils.html import format_html
 from django.utils import timezone
 from .models import (
-    Subject, Announcement,
+    Subject, Announcement, PersonalDataConsent, DataDeletionRequest, LegalSettings,
+    RegistrationSettings,
     PracticalWork, Solution, UserProgress, UserSession, PageView, CodeCheck,
     TheoryModule, TheoryLesson, LessonProgress,
     Quiz, Question, AnswerChoice, QuizAttempt,
     Notification, TeacherComment,
     Achievement, UserAchievement,
-    WorkHint, UserHintUnlock,
+    WorkHint, UserHintUnlock, WorkQuestion, SiteUpdate,
     DeadlineExtension,
 )
 
@@ -51,6 +52,21 @@ class WorkHintInline(admin.TabularInline):
     fields = ('order', 'title', 'text', 'xp_cost')
 
 
+class WorkQuestionInline(admin.TabularInline):
+    model = WorkQuestion
+    extra = 1
+    fields = ('text', 'accepted', 'is_active')
+    verbose_name_plural = 'Пул вопросов быстрой защиты (выдаются при сдаче, 30 с на вопрос)'
+
+
+@admin.register(WorkQuestion)
+class WorkQuestionAdmin(admin.ModelAdmin):
+    list_display = ('text', 'accepted', 'work', 'is_active')
+    list_filter = ('work__subject', 'work', 'is_active')
+    list_editable = ('is_active',)
+    search_fields = ('text', 'accepted')
+
+
 @admin.register(PracticalWork)
 class PracticalWorkAdmin(admin.ModelAdmin):
     list_display  = ('order', 'title', 'subject', 'topic', 'difficulty', 'language',
@@ -60,7 +76,7 @@ class PracticalWorkAdmin(admin.ModelAdmin):
     search_fields = ('title', 'description')
     ordering      = ('order',)
     list_editable = ('is_active', 'order')
-    inlines       = [WorkHintInline]
+    inlines       = [WorkHintInline, WorkQuestionInline]
 
     def get_queryset(self, request):
         return super().get_queryset(request).annotate(_sol=Count('solution'))
@@ -397,3 +413,146 @@ class DeadlineExtensionAdmin(admin.ModelAdmin):
             'border-radius:4px;font-size:0.85em">{}</span>',
             color, obj.get_status_display()
         )
+
+
+from .models import DefenseSession, DefenseQuestion
+
+
+class DefenseQuestionInline(admin.TabularInline):
+    model = DefenseQuestion
+    extra = 0
+
+
+@admin.register(DefenseSession)
+class DefenseSessionAdmin(admin.ModelAdmin):
+    list_display = ('solution', 'teacher', 'status', 'verdict', 'time_limit_min', 'started_at', 'submitted_at')
+    list_filter = ('status', 'verdict')
+    inlines = [DefenseQuestionInline]
+
+
+
+@admin.register(SiteUpdate)
+class SiteUpdateAdmin(admin.ModelAdmin):
+    list_display = ('title', 'audience', 'is_active', 'created_at', 'seen_count')
+    list_filter = ('audience', 'is_active')
+    list_editable = ('is_active',)
+    fields = ('title', 'body', 'link', 'link_text', 'audience', 'is_active')
+    actions = ['show_again']
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        sent = obj.notify_users()
+        if sent:
+            self.message_user(request, f'Отправлено в «Уведомления»: {sent} польз.')
+
+    @admin.display(description='Прочитали')
+    def seen_count(self, obj):
+        return obj.seen_by.count()
+
+    @admin.action(description='Показать ещё раз всем (сбросить «прочитано»)')
+    def show_again(self, request, queryset):
+        for upd in queryset:
+            upd.seen_by.clear()
+
+
+@admin.register(PersonalDataConsent)
+class PersonalDataConsentAdmin(admin.ModelAdmin):
+    list_display = ('user', 'version', 'source', 'accepted_at', 'ip')
+    list_filter = ('version', 'source')
+    search_fields = ('user__last_name', 'user__first_name', 'user__username')
+    readonly_fields = ('user', 'version', 'source', 'accepted_at', 'ip', 'user_agent')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(DataDeletionRequest)
+class DataDeletionRequestAdmin(admin.ModelAdmin):
+    list_display = ('full_name', 'username', 'reason', 'requested_at', 'scheduled_for', 'completed_at')
+    list_filter = ('reason', 'completed_at')
+    readonly_fields = ('user_id_ref', 'username', 'full_name', 'reason', 'requested_at',
+                       'scheduled_for', 'completed_at', 'files_deleted')
+    actions = ['erase_now', 'cancel_request']
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.action(description='Уничтожить данные сейчас')
+    def erase_now(self, request, queryset):
+        n = 0
+        for req in queryset.filter(completed_at__isnull=True):
+            req.execute()
+            n += 1
+        self.message_user(request, f'Уничтожено: {n}')
+
+    @admin.action(description='Отменить отзыв и вернуть доступ')
+    def cancel_request(self, request, queryset):
+        from django.contrib.auth.models import User
+        n = 0
+        for req in queryset.filter(completed_at__isnull=True):
+            User.objects.filter(id=req.user_id_ref).update(is_active=True)
+            req.delete()
+            n += 1
+        self.message_user(request, f'Отменено: {n}')
+
+
+@admin.register(LegalSettings)
+class LegalSettingsAdmin(admin.ModelAdmin):
+    """Одна запись: реквизиты оператора подставляются в Политику, Согласие и бланк для родителей."""
+    list_display = ('__str__', 'email', 'docs_date')
+
+    def has_add_permission(self, request):
+        return not LegalSettings.objects.exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def changelist_view(self, request, extra_context=None):
+        from django.shortcuts import redirect
+        return redirect('admin:works_legalsettings_change', LegalSettings.get().pk)
+
+
+@admin.register(RegistrationSettings)
+class RegistrationSettingsAdmin(admin.ModelAdmin):
+    """Одна запись: переключатель авто-одобрения регистрации студентов."""
+    list_display = ('__str__',)
+
+    def has_add_permission(self, request):
+        return not RegistrationSettings.objects.exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def changelist_view(self, request, extra_context=None):
+        from django.shortcuts import redirect
+        return redirect('admin:works_registrationsettings_change', RegistrationSettings.get().pk)
+
+
+from .models import FinalTask, FinalTheoryQuestion, FinalExam
+
+
+@admin.register(FinalTask)
+class FinalTaskAdmin(admin.ModelAdmin):
+    list_display  = ('title', 'subject', 'is_active')
+    list_filter   = ('subject', 'is_active')
+    list_editable = ('is_active',)
+    search_fields = ('title', 'description')
+
+
+@admin.register(FinalTheoryQuestion)
+class FinalTheoryQuestionAdmin(admin.ModelAdmin):
+    list_display  = ('text', 'subject', 'is_active')
+    list_filter   = ('subject', 'is_active')
+    list_editable = ('is_active',)
+    search_fields = ('text',)
+
+
+@admin.register(FinalExam)
+class FinalExamAdmin(admin.ModelAdmin):
+    list_display  = ('student', 'subject', 'task', 'status', 'grade', 'assigned_at', 'submitted_at')
+    list_filter   = ('subject', 'status', 'grade')
+    search_fields = ('student__last_name', 'student__first_name', 'student__username')
+    raw_id_fields = ('student',)
