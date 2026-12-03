@@ -22,9 +22,10 @@ from .models import (PracticalWork, Solution, UserProgress, UserSession, PageVie
                      Achievement, UserAchievement, WorkHint, UserHintUnlock,
                      DeadlineExtension, Subject, Announcement,
                      CircuitDraft, CircuitSolution, SubjectAccess, StudentProject,
-                     CourseWork, PyGridScore, ReviewRequest)
+                     CourseWork, CourseWorkVersion, PyGridScore, ReviewRequest, LessonChecklist,
+                     FinalExam, FinalTask)
 from .code_runner import run_python_code, run_java_code, run_cpp_code, run_javascript_code
-from .ai_checker import AICodeChecker
+from .ai_checker import AICodeChecker, load_work_tests, run_test_case
 from .forms import SolutionForm, RegistrationForm, FullNameLoginForm, generate_username
 from .utils import fix_file_encoding, save_file_with_correct_encoding
 from .group_utils import normalize_group
@@ -1185,6 +1186,28 @@ def test_code_locally(request, work_id):
         # ИСПРАВЛЕНО: раньше код записывался во временный файл и путь передавался
         # в run_python_code(file_path, work) — конфликт сигнатур с code_runner.
         # Теперь передаём строку с кодом напрямую в функции из code_runner.
+        work_tests = load_work_tests(work.id) if language == 'python' else []
+        if work_tests:
+            # Та же проверка, что и при отправке: первый автотест (с файлами/seed),
+            # подсказки input() не мешают сравнению, вывод сравнивается построчно
+            entry = run_test_case(code_content, work_tests[0], custom_stdin or None)
+            if entry['error']:
+                return JsonResponse({
+                    'status': 'error', 'test_passed': False,
+                    'message': (entry['hint'] + '\n\n' if entry['hint'] else '') + entry['error'],
+                    'error_output': entry['error'],
+                })
+            files_note = ''.join(f"\n\n[файл {n}]\n{c}" for n, c in entry['files_out'].items()
+                                 if c and n not in (work_tests[0].get('files') or {}))
+            return JsonResponse({
+                'status': 'success', 'test_passed': entry['ok'] if not custom_stdin else True,
+                'input': entry['input'],
+                'expected_output': '' if custom_stdin else entry['expected'],
+                'actual_output': entry['actual'] + files_note, 'error_output': '',
+                'hint': entry['hint'],
+                'execution_time': '< 1 сек',
+                'message': 'Программа выполнена' if custom_stdin else 'Тест пройден!',
+            })
         if language == 'python':
             result = run_python_code(code_content, input_data)
         elif language == 'java':
