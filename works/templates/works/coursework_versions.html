@@ -1,0 +1,78 @@
+{% extends 'works/base.html' %}
+{% block title %}История курсовой работы{% endblock %}
+{% block content %}
+<div style="max-width:760px;margin:0 auto;padding:2rem 1rem">
+
+  <nav style="margin-bottom:1.25rem;font-size:.9rem">
+    <a href="{% url 'coursework_list' %}" style="color:#667eea;text-decoration:none">
+      <i class="fas fa-arrow-left"></i> Курсовые работы
+    </a>
+  </nav>
+
+  <div style="background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:1.5rem;margin-bottom:1.5rem">
+    <h1 style="font-size:1.25rem;font-weight:700;margin:0 0 .5rem">
+      <i class="fas fa-history" style="color:#667eea"></i> История версий
+    </h1>
+    <div style="font-weight:600">{{ cw.student.last_name }} {{ cw.student.first_name }}</div>
+    <div class="text-muted" style="font-size:.9rem">{{ cw.title }}</div>
+    <div style="margin-top:.5rem">
+      <span style="background:{{ cw.status_color }}22;color:{{ cw.status_color }};padding:.2rem .65rem;border-radius:20px;font-size:.78rem;font-weight:600">
+        {{ cw.get_status_display }}
+      </span>
+      {% if cw.grade %}<span style="margin-left:.5rem;font-weight:700">Оценка: {{ cw.grade }}</span>{% endif %}
+    </div>
+    {% if cw.teacher_note %}
+    <div style="margin-top:.75rem;padding:.7rem .9rem;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;font-size:.88rem;white-space:pre-line">
+      <strong>Комментарий преподавателя:</strong><br>{{ cw.teacher_note }}
+    </div>
+    {% endif %}
+  </div>
+
+  <div style="background:#fff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden">
+    <table style="width:100%;border-collapse:collapse;font-size:.9rem">
+      <thead>
+        <tr style="background:#f9fafb;border-bottom:2px solid #e5e7eb">
+          <th style="padding:.6rem 1rem;text-align:left;font-weight:600">Версия</th>
+          <th style="padding:.6rem 1rem;text-align:left;font-weight:600">Файл</th>
+          <th style="padding:.6rem 1rem;text-align:center;font-weight:600">Загружена</th>
+          <th style="padding:.6rem 1rem;text-align:center;font-weight:600">Размер</th>
+          <th style="padding:.6rem 1rem;text-align:center;font-weight:600">Скачать</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if cw.submitted_file %}
+        <tr style="border-bottom:1px solid #f3f4f6;background:#f0fdf4">
+          <td style="padding:.6rem 1rem;font-weight:600;color:#065f46">Текущая</td>
+          <td style="padding:.6rem 1rem;word-break:break-all">{{ cw.submitted_file.name|slice:"11:" }}</td>
+          <td style="padding:.6rem 1rem;text-align:center;color:#6b7280">последняя сдача</td>
+          <td style="padding:.6rem 1rem;text-align:center;color:#6b7280">—</td>
+          <td style="padding:.6rem 1rem;text-align:center">
+            <a href="{{ cw.submitted_file.url }}" target="_blank" style="color:#10b981"><i class="fas fa-download"></i></a>
+          </td>
+        </tr>
+        {% endif %}
+        {% for v in cw.versions.all %}
+        <tr style="border-bottom:1px solid #f3f4f6">
+          <td style="padding:.6rem 1rem;color:#6b7280">v{{ forloop.revcounter }}</td>
+          <td style="padding:.6rem 1rem;word-break:break-all">{{ v.filename }}</td>
+          <td style="padding:.6rem 1rem;text-align:center;color:#6b7280">{{ v.submitted_at|date:"d.m.Y H:i" }}</td>
+          <td style="padding:.6rem 1rem;text-align:center;color:#6b7280">{{ v.size_kb }} КБ</td>
+          <td style="padding:.6rem 1rem;text-align:center">
+            <a href="{{ v.file.url }}" target="_blank" style="color:#667eea"><i class="fas fa-download"></i></a>
+          </td>
+        </tr>
+        {% empty %}
+        {% if not cw.submitted_file %}
+        <tr><td colspan="5" style="padding:2rem;text-align:center;color:#9ca3af">Файлы ещё не загружались</td></tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <p style="color:#6b7280;font-size:.85rem;margin-top:1rem">
+    <i class="fas fa-info-circle"></i>
+    Каждая перезагрузка файла студентом сохраняет предыдущую версию — так видно, что менялось между отправками.
+  </p>
+</div>
+{% endblock %}

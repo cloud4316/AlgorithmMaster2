@@ -3365,17 +3365,32 @@ def _notify_staff_coursework_submitted(student, cw, filename):
 def coursework_list(request):
     """Список всех курсовых работ (учитель)."""
     subject_id = request.GET.get('subject', '')
+    status = request.GET.get('status', '')
     qs = CourseWork.objects.select_related('student', 'subject', 'assigned_by').order_by(
         'subject__title', 'student__last_name'
     )
     if subject_id:
         qs = qs.filter(subject_id=subject_id)
+    if status in dict(CourseWork.STATUS_CHOICES):
+        qs = qs.filter(status=status)
     subjects = Subject.objects.filter(is_active=True).order_by('order')
+    status_counts = {row['status']: row['cnt'] for row in CourseWork.objects.values('status').annotate(cnt=Count('id'))}
+    status_filters = [(key, label, status_counts.get(key, 0)) for key, label in CourseWork.STATUS_CHOICES]
     return render(request, 'works/coursework_list.html', {
         'courseworks': qs,
         'subjects': subjects,
         'selected_subject': subject_id,
+        'selected_status': status,
+        'status_filters': status_filters,
+        'courseworks_total': CourseWork.objects.count(),
     })
+
+
+@_staff_required
+def coursework_versions(request, cw_id):
+    """История версий файлов курсовой работы (учитель)."""
+    cw = get_object_or_404(CourseWork.objects.select_related('student'), id=cw_id)
+    return render(request, 'works/coursework_versions.html', {'cw': cw})
 
 
 @_staff_required
@@ -3432,6 +3447,48 @@ def coursework_assign(request, cw_id=None):
         'subjects': subjects,
         'status_choices': CourseWork.STATUS_CHOICES,
     })
+
+
+@_staff_required
+@require_http_methods(['POST'])
+def coursework_review(request, cw_id):
+    """Быстрое действие преподавателя по сданной курсовой:
+    action=reject — вернуть на доработку (с комментарием),
+    action=defend — зачесть/защитить (с оценкой)."""
+    cw = get_object_or_404(CourseWork, id=cw_id)
+    action = request.POST.get('action', '')
+    note = request.POST.get('note', '').strip()
+    from django.urls import reverse
+    submit_link = reverse('coursework_submit', args=[cw.id])
+
+    if action == 'reject':
+        if note:
+            cw.teacher_note = note
+        cw.status = 'rejected'
+        cw.save(update_fields=['status', 'teacher_note'])
+        Notification.send(
+            user=cw.student, n_type='warning',
+            title='Курсовая возвращена на доработку',
+            message=f'«{cw.title}».' + (f' Комментарий преподавателя: {note}' if note else ''),
+            link=submit_link,
+        )
+        messages.success(request, f'Работа {cw.student.last_name} отправлена на доработку.')
+    elif action == 'defend':
+        grade_raw = request.POST.get('grade', '')
+        if grade_raw.isdigit() and 1 <= int(grade_raw) <= 5:
+            cw.grade = int(grade_raw)
+        cw.status = 'defended'
+        cw.save(update_fields=['status', 'grade'])
+        Notification.send(
+            user=cw.student, n_type='success',
+            title='Курсовая зачтена' + (f' — оценка {cw.grade}' if cw.grade else ''),
+            message=f'Работа «{cw.title}» принята.',
+            link=submit_link,
+        )
+        messages.success(request, f'Работа {cw.student.last_name} зачтена.')
+    else:
+        messages.error(request, 'Неизвестное действие.')
+    return redirect('coursework_list')
 
 
 @_staff_required

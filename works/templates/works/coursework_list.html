@@ -11,7 +11,7 @@
   </div>
 
   <!-- Фильтр по предмету -->
-  <form method="get" style="margin-bottom:1.5rem;display:flex;gap:.75rem;flex-wrap:wrap;align-items:center">
+  <form method="get" style="margin-bottom:.75rem;display:flex;gap:.75rem;flex-wrap:wrap;align-items:center">
     <select name="subject" onchange="this.form.submit()"
             style="padding:.5rem .75rem;border:1px solid #d1d5db;border-radius:8px;font-size:.9rem">
       <option value="">Все предметы</option>
@@ -19,8 +19,25 @@
         <option value="{{ s.id }}" {% if selected_subject == s.id|stringformat:"s" %}selected{% endif %}>{{ s.title }}</option>
       {% endfor %}
     </select>
-    <span style="color:#6b7280;font-size:.9rem">Всего: {{ courseworks|length }}</span>
+    {% if selected_status %}<input type="hidden" name="status" value="{{ selected_status }}">{% endif %}
+    <span style="color:#6b7280;font-size:.9rem">В списке: {{ courseworks|length }}</span>
   </form>
+
+  <!-- Фильтр по статусу -->
+  <div style="margin-bottom:1.5rem;display:flex;gap:.4rem;flex-wrap:wrap">
+    <a href="?{% if selected_subject %}subject={{ selected_subject }}{% endif %}"
+       style="padding:.3rem .8rem;border-radius:20px;font-size:.82rem;font-weight:600;text-decoration:none;
+              {% if not selected_status %}background:#667eea;color:#fff;{% else %}background:#f3f4f6;color:#374151;{% endif %}">
+      Все ({{ courseworks_total }})
+    </a>
+    {% for key, label, cnt in status_filters %}
+      <a href="?{% if selected_subject %}subject={{ selected_subject }}&{% endif %}status={{ key }}"
+         style="padding:.3rem .8rem;border-radius:20px;font-size:.82rem;font-weight:600;text-decoration:none;
+                {% if selected_status == key %}background:#667eea;color:#fff;{% else %}background:#f3f4f6;color:#374151;{% endif %}">
+        {{ label }} ({{ cnt }})
+      </a>
+    {% endfor %}
+  </div>
 
   {% if courseworks %}
   <div style="background:#fff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden">
@@ -46,6 +63,8 @@
             <div style="display:flex;gap:.75rem;flex-wrap:wrap;margin-top:.2rem">
               {% if cw.subject.method_guide %}<a href="/media/{{ cw.subject.method_guide }}" target="_blank" style="font-size:.75rem;color:#667eea;text-decoration:none"><i class="fas fa-file-pdf" style="color:#ef4444"></i> Методичка</a>{% endif %}
               {% if cw.subject.example_cw_file %}<a href="/media/{{ cw.subject.example_cw_file }}" target="_blank" style="font-size:.75rem;color:#667eea;text-decoration:none"><i class="fas fa-file-word" style="color:#2563eb"></i> Пример КП</a>{% endif %}
+              {% if cw.submitted_file %}<a href="{{ cw.submitted_file.url }}" target="_blank" style="font-size:.75rem;color:#10b981;text-decoration:none;font-weight:600"><i class="fas fa-file-download"></i> Работа студента</a>{% endif %}
+              {% if cw.versions.exists %}<a href="{% url 'coursework_versions' cw.id %}" style="font-size:.75rem;color:#667eea;text-decoration:none"><i class="fas fa-history"></i> История ({{ cw.versions.count }})</a>{% endif %}
             </div>
           </td>
           <td style="padding:.75rem 1rem;text-align:center">
@@ -60,6 +79,26 @@
             {% if cw.grade %}{{ cw.grade }}{% else %}—{% endif %}
           </td>
           <td style="padding:.75rem 1rem;text-align:center;white-space:nowrap">
+            {% if cw.submitted_file and cw.status != 'defended' %}
+            <form method="post" action="{% url 'coursework_review' cw.id %}" style="display:inline"
+                  onsubmit="return cwReject(this, '{{ cw.student.last_name }}')">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="reject">
+              <input type="hidden" name="note" class="cw-note">
+              <button type="submit" style="background:none;border:none;color:#f59e0b;cursor:pointer;margin-right:.4rem" title="Вернуть на доработку">
+                <i class="fas fa-undo"></i>
+              </button>
+            </form>
+            <form method="post" action="{% url 'coursework_review' cw.id %}" style="display:inline"
+                  onsubmit="return cwDefend(this, '{{ cw.student.last_name }}')">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="defend">
+              <input type="hidden" name="grade" class="cw-grade">
+              <button type="submit" style="background:none;border:none;color:#10b981;cursor:pointer;margin-right:.4rem" title="Зачесть работу">
+                <i class="fas fa-check-circle"></i>
+              </button>
+            </form>
+            {% endif %}
             <a href="{% url 'coursework_edit' cw.id %}" style="color:#667eea;text-decoration:none;margin-right:.5rem" title="Редактировать">
               <i class="fas fa-edit"></i>
             </a>
@@ -85,4 +124,20 @@
   {% endif %}
 
 </div>
+<script>
+// Быстрые действия по курсовым: возврат на доработку / зачёт
+function cwReject(form, name) {
+    const note = prompt('Комментарий для студента — что нужно доработать:', '');
+    if (note === null) return false;
+    form.querySelector('.cw-note').value = note;
+    return confirm('Отправить работу (' + name + ') на доработку?');
+}
+function cwDefend(form, name) {
+    const g = prompt('Оценка 1–5 (можно оставить пустым):', '');
+    if (g === null) return false;
+    if (g !== '' && (!/^[1-5]$/.test(g))) { alert('Оценка должна быть от 1 до 5'); return false; }
+    form.querySelector('.cw-grade').value = g;
+    return confirm('Зачесть работу (' + name + ')?');
+}
+</script>
 {% endblock %}
