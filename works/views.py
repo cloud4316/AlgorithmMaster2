@@ -4013,3 +4013,100 @@ def checklist_delete(request, pk):
         messages.success(request, 'Чек-лист удалён.')
         return redirect('checklist_list')
     return redirect('checklist_view', pk=pk)
+
+
+@login_required
+def generate_title_page(request):
+    """Генерация титульного листа ПЗ (МДК.03.02) как .docx."""
+    if request.method != 'POST':
+        from django.http import HttpResponseNotAllowed
+        return HttpResponseNotAllowed(['POST'])
+
+    from io import BytesIO
+    from docx import Document
+    from docx.shared import Pt, Cm
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from django.http import HttpResponse
+    import datetime
+
+    specialty  = request.POST.get('specialty', '').strip()
+    group      = request.POST.get('group', '').strip()
+    student    = request.POST.get('student', '').strip()
+    work_title = request.POST.get('work_title', '').strip()
+    year       = datetime.date.today().year
+
+    doc = Document()
+
+    # Поля страницы
+    section = doc.sections[0]
+    section.top_margin    = Cm(2.0)
+    section.bottom_margin = Cm(2.0)
+    section.left_margin   = Cm(3.0)
+    section.right_margin  = Cm(2.5)
+
+    def _add_centered(text, bold=False, size=12, space_after=0):
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.paragraph_format.space_after = Pt(space_after)
+        run = p.add_run(text)
+        run.bold = bold
+        run.font.size = Pt(size)
+        run.font.name = 'Times New Roman'
+        return p
+
+    def _add_right(text, size=12, space_after=6):
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        p.paragraph_format.space_after = Pt(space_after)
+        run = p.add_run(text)
+        run.font.size = Pt(size)
+        run.font.name = 'Times New Roman'
+        return p
+
+    # Шапка
+    _add_centered('МИНИСТЕРСТВО ОБРАЗОВАНИЯ ГОРОДА МОСКВЫ', bold=True, size=11, space_after=2)
+    _add_centered(
+        'Государственное бюджетное профессиональное образовательное учреждение города Москвы',
+        bold=True, size=12, space_after=2)
+    _add_centered('«Московский индустриальный колледж»', bold=True, size=12, space_after=2)
+    _add_centered('МДК.03.02 — Автоматизация систем управления технологическими процессами',
+                  size=11, space_after=0)
+
+    # Отступ
+    for _ in range(6):
+        doc.add_paragraph()
+
+    # Тип документа
+    _add_centered('ПОЯСНИТЕЛЬНАЯ ЗАПИСКА', bold=True, size=16, space_after=4)
+    _add_centered('к практической работе', bold=False, size=13, space_after=4)
+    _add_centered(f'«{work_title}»', bold=True, size=13, space_after=0)
+
+    # Отступ
+    for _ in range(5):
+        doc.add_paragraph()
+
+    # Данные студента (справа)
+    _add_right(f'Специальность: {specialty}', space_after=4)
+    _add_right(f'Группа: {group}', space_after=4)
+    _add_right(f'Выполнил(а): {student}', space_after=4)
+    _add_right('Проверил(а): ___________________', space_after=0)
+
+    # Отступ
+    for _ in range(6):
+        doc.add_paragraph()
+
+    # Год
+    _add_centered(f'Москва, {year}', size=12)
+
+    buf = BytesIO()
+    doc.save(buf)
+    buf.seek(0)
+
+    safe_title = work_title[:40].replace('/', '-').replace('\\', '-')
+    filename = f'Титульник_{safe_title}.docx'.encode('utf-8').decode('latin-1', errors='replace')
+    response = HttpResponse(
+        buf.read(),
+        content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    )
+    response['Content-Disposition'] = f'attachment; filename*=UTF-8\'\'{work_title[:40].replace(" ","_")}.docx'
+    return response

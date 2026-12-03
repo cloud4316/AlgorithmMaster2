@@ -154,6 +154,9 @@ urlpatterns = [
     path('api/submit-all-for-review/', views.submit_all_for_review, name='submit_all_for_review'),
     path('api/review-request/<int:rr_id>/done/', views.mark_review_done, name='mark_review_done'),
 
+    # ── Титульный лист ПЗ (МДК.03.02) ───────────────────────────────────────
+    path('api/title-page/', views.generate_title_page, name='generate_title_page'),
+
     # ── Чек-листы занятий (только для преподавателей) ────────────────────────
     path('teacher/scenario/',                         views.lesson_scenario,  name='lesson_scenario'),
     path('teacher/checklists/',                      views.checklist_list,   name='checklist_list'),
