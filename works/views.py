@@ -4608,3 +4608,40 @@ def defense_review(request, session_id):
     )
     messages.success(request, f'Защита отмечена: {session.get_verdict_display()}.')
     return redirect(back)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ПЕРСОНАЛЬНЫЕ ДАННЫЕ И COOKIE (152-ФЗ)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def privacy_policy(request):
+    """Политика обработки персональных данных (публичная, ст. 18.1 152-ФЗ)."""
+    return render(request, 'works/legal_privacy.html')
+
+
+def pd_consent_text(request):
+    """Текст согласия на обработку ПДн — отдельный документ."""
+    return render(request, 'works/legal_consent.html')
+
+
+def pd_consent_parent(request):
+    """Бланк согласия законного представителя (для студентов младше 18) — для печати."""
+    return render(request, 'works/legal_consent_parent.html')
+
+
+@login_required
+def pd_consent_accept(request):
+    """Согласие для учёток, созданных до появления документов (или после их обновления)."""
+    from .models import PersonalDataConsent
+    next_url = request.GET.get('next') or request.POST.get('next') or '/'
+    if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+        next_url = '/'
+    if PersonalDataConsent.has_current(request.user):
+        return redirect(next_url)
+    error = ''
+    if request.method == 'POST':
+        if request.POST.get('pd_consent') == 'on':
+            PersonalDataConsent.record(request, request.user, 'login')
+            return redirect(next_url)
+        error = 'Чтобы пользоваться сайтом, нужно дать согласие на обработку персональных данных.'
+    return render(request, 'works/legal_consent_accept.html', {'next': next_url, 'error': error})

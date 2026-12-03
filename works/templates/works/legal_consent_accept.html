@@ -1,0 +1,23 @@
+{% extends 'works/base.html' %}
+{% block title %}Согласие на обработку персональных данных{% endblock %}
+{% block content %}
+<div class="legal-doc">
+  <h1>Согласие на обработку персональных данных</h1>
+  <p class="legal-lead">Мы обновили правила сайта. Чтобы продолжить работу, ознакомьтесь с документом и подтвердите согласие.</p>
+  <div class="legal-box">{% include 'works/_consent_text.html' %}</div>
+  <form method="post" class="legal-form">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <label class="legal-check">
+      <input type="checkbox" name="pd_consent" required>
+      <span>Даю согласие на обработку моих персональных данных на условиях, указанных выше</span>
+    </label>
+    {% if error %}<p class="legal-error">{{ error }}</p>{% endif %}
+    <div class="legal-actions">
+      <button type="submit" class="btn btn-primary">Продолжить</button>
+      <a href="#" class="legal-logout" onclick="event.preventDefault();document.getElementById('logout-form').submit()">Не согласен — выйти</a>
+    </div>
+  </form>
+</div>
+{% include 'works/_legal_style.html' %}
+{% endblock %}

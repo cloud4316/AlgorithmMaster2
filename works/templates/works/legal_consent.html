@@ -1,0 +1,16 @@
+{% extends 'works/base.html' %}
+{% block title %}Согласие на обработку персональных данных{% endblock %}
+{% block content %}
+{% if not pd_operator.complete and user.is_superuser %}
+<div style="max-width:820px;margin:1rem auto 0;padding:.8rem 1.1rem;border-radius:12px;background:#fef3c7;border:1px solid #f59e0b;color:#92400e">
+  Реквизиты оператора не заполнены — документы неполные, согласие у пользователей пока не запрашивается.
+  <a href="{% url 'admin:works_legalsettings_changelist' %}" style="color:#92400e;font-weight:600">Заполнить в админке →</a>
+</div>
+{% endif %}
+<div class="legal-doc">
+  <h1>Согласие на обработку персональных данных</h1>
+  <p class="legal-meta">Редакция от {{ pd_docs_date|date:"j E Y" }} г.</p>
+  {% include 'works/_consent_text.html' %}
+</div>
+{% include 'works/_legal_style.html' %}
+{% endblock %}
