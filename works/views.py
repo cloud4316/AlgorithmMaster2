@@ -764,15 +764,11 @@ def work_list(request):
 	user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
 	is_mobile = any(device in user_agent for device in ['mobile', 'android', 'iphone', 'ipad'])
 	is_tablet = any(device in user_agent for device in ['tablet', 'ipad'])
-	if is_mobile:
-		items_per_page = 6
-	elif is_tablet:
-		items_per_page = 9
-	else:
-		items_per_page = 15
+	# Шаблон без пагинации: все работы предмета на одной странице
+	items_per_page = 50
 	requested_items = request.GET.get('items_per_page')
 	if requested_items and requested_items.isdigit():
-		items_per_page = min(int(requested_items), 24)
+		items_per_page = min(int(requested_items), 50)
 	paginator = Paginator(qs, items_per_page)
 	page_number = request.GET.get('page')
 	page_obj = paginator.get_page(page_number)
@@ -906,6 +902,9 @@ def work_detail(request, work_id):
 	module_works = list(
 		PracticalWork.objects.filter(theory_module=theory_module, is_active=True).exclude(id=work.id)
 	) if theory_module else []
+	unlocked_hint_ids = set(
+		UserHintUnlock.objects.filter(user=request.user, hint__work=work).values_list('hint_id', flat=True)
+	) if request.user.is_authenticated else set()
 	return render(request, 'works/work_detail.html', {
 		'work': work, 'form': form, 'solutions': user_solutions,
 		'best_solution': best_solution,
@@ -916,6 +915,7 @@ def work_detail(request, work_id):
 		'theory_module': theory_module,
 		'module_works': module_works,
 		'work_input_json': _safe_json(work.input_example or ''),
+		'unlocked_hint_ids': unlocked_hint_ids,
 	})
 
 
