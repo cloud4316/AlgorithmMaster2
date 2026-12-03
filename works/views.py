@@ -177,7 +177,13 @@ def _sync_user_progress(user):
         completed_works = Solution.objects.filter(
             student=user, status__in=['correct', 'partially_correct']
         ).values('work').distinct().count()
-        practice_score = Solution.objects.filter(student=user).aggregate(Sum('score'))['score__sum'] or 0
+        # Лучший балл за каждую работу (не сумма всех попыток)
+        best_per_work = (
+            Solution.objects.filter(student=user)
+            .values('work_id')
+            .annotate(best=Max('score'))
+        )
+        practice_score = sum(r['best'] for r in best_per_work if r['best'])
         # Лучшие результаты тестов: score% / 10 = очки (100% = 10 очков)
         best_per_quiz = (
             QuizAttempt.objects.filter(user=user)
@@ -226,7 +232,12 @@ def home(request):  # Публичная страница — @login_required н
             status__in=['correct', 'partially_correct'],
             work__subject=current_subject,
         ).values('work').distinct().count()
-        total_score = Solution.objects.filter(student=request.user).aggregate(Sum('score'))['score__sum'] or 0
+        total_score = sum(
+            r['best'] for r in
+            Solution.objects.filter(student=request.user)
+            .values('work_id').annotate(best=Max('score'))
+            if r['best']
+        )
 
         _sync_user_progress(request.user)
         progress = UserProgress.objects.get(user=request.user)
@@ -2331,7 +2342,13 @@ def manual_grade(request, solution_id):
     progress.completed_works = Solution.objects.filter(
         student=student, status__in=['correct', 'partially_correct']
     ).values('work').distinct().count()
-    progress.total_score = Solution.objects.filter(student=student).aggregate(Sum('score'))['score__sum'] or 0
+    # Лучший балл за каждую работу, не сумма повторных сдач
+    _best_pw = (
+        Solution.objects.filter(student=student)
+        .values('work_id')
+        .annotate(best=Max('score'))
+    )
+    progress.total_score = sum(r['best'] for r in _best_pw if r['best'])
     progress.average_score = (progress.total_score / progress.completed_works
                               if progress.completed_works > 0 else 0)
     progress.save(update_fields=['completed_works', 'total_score', 'average_score'])
