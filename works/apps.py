@@ -126,6 +126,9 @@ class WorksConfig(AppConfig):
     name = 'works'
 
     def ready(self):
+        # Сигналы регистрируем всегда (автопул вопросов защиты для новых работ)
+        from . import signals  # noqa: F401
+
         # Не запускать при manage.py migrate, collectstatic и т.д.
         if os.environ.get('RUN_MAIN') != 'true':
             return
