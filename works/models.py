@@ -1234,6 +1234,28 @@ class LegalSettings(models.Model):
         return obj
 
 
+class RegistrationSettings(models.Model):
+    """Настройки регистрации студентов — редактируются в админке (одна запись)."""
+    auto_approve = models.BooleanField(
+        default=False, verbose_name='Автоматическое одобрение регистрации',
+        help_text='Если включено, студент получает активную учётную запись сразу после '
+                  'регистрации — без одобрения преподавателя. Он может войти в систему немедленно.')
+
+    class Meta:
+        verbose_name = 'Настройки регистрации'
+        verbose_name_plural = 'Настройки регистрации'
+
+    def __str__(self):
+        return 'Авто-одобрение: ' + ('включено' if self.auto_approve else 'выключено')
+
+    @classmethod
+    def get(cls):
+        obj = cls.objects.first()
+        if obj is None:
+            obj = cls.objects.create()
+        return obj
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # ИТОГОВАЯ РАБОТА: случайная задача + 2 теоретических вопроса на студента
 # ══════════════════════════════════════════════════════════════════════════════
