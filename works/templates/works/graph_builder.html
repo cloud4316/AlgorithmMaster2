@@ -1,0 +1,356 @@
+{% extends 'works/base.html' %}
+{% block title %}Построитель графиков | МДК 03.02{% endblock %}
+{% block content %}
+<div class="page" style="max-width:1200px">
+  <div class="page-header">
+    <div>
+      <h1>🏗️ Построитель графиков</h1>
+      <p class="page-subtitle">МДК 03.02 · Стройте графики переходных процессов, сигналов датчиков и осциллограммы — без программирования</p>
+    </div>
+    <a href="{% url 'pid_simulator' %}" class="btn btn-ghost btn-sm">🎛️ ПИД-симулятор</a>
+  </div>
+
+  <div style="display:grid;grid-template-columns:340px 1fr;gap:1.5rem;align-items:start">
+
+    <!-- Панель режимов и параметров -->
+    <div>
+      <div class="card mb-3">
+        <div class="card-header"><h3 style="margin:0;font-size:.95rem">Режим построения</h3></div>
+        <div class="card-body">
+          <select id="mode" class="form-control mb-3">
+            <option value="free">📍 Свободные точки</option>
+            <option value="step">📈 Переходный процесс (апериодическое звено)</option>
+            <option value="signal">📡 Сигнал датчика + фильтрация</option>
+            <option value="alarm">🚨 Сигнализация порогов</option>
+            <option value="osc">〰️ Осциллограмма (синус + гармоники)</option>
+          </select>
+
+          <!-- Свободные точки -->
+          <div id="panel-free">
+            <label class="form-label">Таблица точек (X;Y, каждая с новой строки)</label>
+            <textarea id="points" class="form-control" rows="8" placeholder="0;0&#10;10;20&#10;20;50&#10;30;70&#10;40;80&#10;50;85">0;0
+10;35
+20;60
+30;78
+40;87
+50;92
+60;95</textarea>
+          </div>
+
+          <!-- Переходный процесс -->
+          <div id="panel-step" style="display:none">
+            <label class="form-label">Коэффициент усиления K</label>
+            <input type="range" id="stepK" min="10" max="100" value="80" class="pid-slider">
+            <div class="slider-val">K = <span id="stepK_val">80</span>%</div>
+            <label class="form-label" style="margin-top:.75rem">Постоянная времени T (с)</label>
+            <input type="range" id="stepT" min="2" max="60" value="15" class="pid-slider">
+            <div class="slider-val">T = <span id="stepT_val">15</span> с</div>
+            <label class="form-label" style="margin-top:.75rem">Задержка τ (с)</label>
+            <input type="range" id="stepTau" min="0" max="15" value="2" class="pid-slider">
+            <div class="slider-val">τ = <span id="stepTau_val">2</span> с</div>
+          </div>
+
+          <!-- Сигнал датчика -->
+          <div id="panel-signal" style="display:none">
+            <label class="form-label">Значение сигнала (%)</label>
+            <input type="range" id="sigVal" min="10" max="90" value="55" class="pid-slider">
+            <div class="slider-val">X = <span id="sigVal_val">55</span>%</div>
+            <label class="form-label" style="margin-top:.75rem">Шум измерения σ</label>
+            <input type="range" id="sigNoise" min="0" max="15" value="6" step="0.5" class="pid-slider">
+            <div class="slider-val">σ = <span id="sigNoise_val">6</span>%</div>
+            <label class="form-label" style="margin-top:.75rem">Окно скользящего среднего N</label>
+            <input type="range" id="sigWin" min="1" max="30" value="8" class="pid-slider">
+            <div class="slider-val">N = <span id="sigWin_val">8</span></div>
+          </div>
+
+          <!-- Сигнализация -->
+          <div id="panel-alarm" style="display:none">
+            <label class="form-label">Сигнал (%)</label>
+            <input type="range" id="alVal" min="0" max="100" value="55" class="pid-slider">
+            <div class="slider-val">X = <span id="alVal_val">55</span>%</div>
+            <label class="form-label" style="margin-top:.75rem">Шум σ</label>
+            <input type="range" id="alNoise" min="0" max="15" value="5" step="0.5" class="pid-slider">
+            <div class="slider-val">σ = <span id="alNoise_val">5</span>%</div>
+            <label class="form-label" style="margin-top:.75rem">Нижний порог (мин)</label>
+            <input type="range" id="alMin" min="0" max="100" value="40" class="pid-slider">
+            <div class="slider-val">min = <span id="alMin_val">40</span>%</div>
+            <label class="form-label" style="margin-top:.75rem">Верхний порог (макс)</label>
+            <input type="range" id="alMax" min="0" max="100" value="70" class="pid-slider">
+            <div class="slider-val">max = <span id="alMax_val">70</span>%</div>
+          </div>
+
+          <!-- Осциллограмма -->
+          <div id="panel-osc" style="display:none">
+            <label class="form-label">Амплитуда A</label>
+            <input type="range" id="oscA" min="5" max="100" value="50" class="pid-slider">
+            <div class="slider-val">A = <span id="oscA_val">50</span>%</div>
+            <label class="form-label" style="margin-top:.75rem">Период T (с)</label>
+            <input type="range" id="oscT" min="2" max="40" value="12" class="pid-slider">
+            <div class="slider-val">T = <span id="oscT_val">12</span> с</div>
+            <label class="form-label" style="margin-top:.75rem">Постоянная составляющая</label>
+            <input type="range" id="oscDC" min="0" max="100" value="50" class="pid-slider">
+            <div class="slider-val">DC = <span id="oscDC_val">50</span>%</div>
+            <label class="form-label" style="margin-top:.75rem">3-я гармоника (% от A)</label>
+            <input type="range" id="oscH3" min="0" max="50" value="15" class="pid-slider">
+            <div class="slider-val">H3 = <span id="oscH3_val">15</span>%</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-header"><h3 style="margin:0;font-size:.95rem">Оформление</h3></div>
+        <div class="card-body">
+          <label class="form-label">Подпись оси X</label>
+          <input type="text" id="lblX" class="form-control mb-2" value="Время, с">
+          <label class="form-label">Подпись оси Y</label>
+          <input type="text" id="lblY" class="form-control mb-2" value="Сигнал, %">
+          <label class="form-label">Заголовок графика</label>
+          <input type="text" id="lblTitle" class="form-control mb-2" value="">
+        </div>
+      </div>
+
+      <button id="btnPng" class="btn btn-primary w-100 mb-2">💾 Скачать PNG</button>
+      <button id="btnRandom" class="btn btn-ghost w-100">🎲 Обновить шум</button>
+    </div>
+
+    <!-- График -->
+    <div>
+      <div class="card mb-3">
+        <div class="card-body" style="padding:.75rem">
+          <canvas id="chart" width="1000" height="520" style="width:100%;height:auto;display:block"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3 style="margin:0;font-size:.95rem">🎓 Задания с самопроверкой</h3></div>
+        <div class="card-body">
+          <div id="taskBox"></div>
+          <button id="btnCheck" class="btn btn-primary mt-2">Проверить</button>
+          <div id="checkResult" class="mt-2" style="font-size:.92rem"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const cv = document.getElementById('chart');
+const ctx = cv.getContext('2d');
+let noiseSeed = [];
+
+function rnd(seed){ let x = Math.sin(seed) * 10000; return x - Math.floor(x); }
+
+function gauss(i, sigma){
+  // приближённый шум из равномерного
+  let s = 0; for(let k=0;k<6;k++) s += rnd(i*13.37+k*7.77+noiseSeed[0])-0.5;
+  return s*sigma;
+}
+
+/* ── Построение наборов точек по режиму ── */
+function buildSeries(){
+  const mode = document.getElementById('mode').value;
+  const series = [];
+  const gv = id => parseFloat(document.getElementById(id).value);
+
+  if(mode === 'free'){
+    const raw = document.getElementById('points').value.trim().split('\n')
+      .map(l => l.split(';').map(Number)).filter(p => p.length===2 && !isNaN(p[0]) && !isNaN(p[1]));
+    series.push({name:'Сигнал', color:'#667eea', pts: raw.slice().sort((a,b)=>a[0]-b[0])});
+  }
+  else if(mode === 'step'){
+    const K=gv('stepK'), T=gv('stepT'), tau=gv('stepTau');
+    const pts=[];
+    for(let t=0;t<=120;t++){
+      const tt = Math.max(0, t-tau);
+      pts.push([t, K*(1-Math.exp(-tt/T))]);
+    }
+    series.push({name:'y(t)=K(1-e^(−(t−τ)/T))', color:'#667eea', pts});
+  }
+  else if(mode === 'signal'){
+    const val=gv('sigVal'), sig=gv('sigNoise'), N=gv('sigWin');
+    const raw=[], filt=[];
+    let sum=0;
+    for(let t=0;t<=120;t++){
+      const v = val + gauss(t, sig);
+      raw.push([t,v]);
+      sum += v;
+      if(t>=N) sum -= raw[t-N][1];
+      filt.push([t, sum/Math.min(t+1,N)]);
+    }
+    series.push({name:'Сигнал датчика (сырой)', color:'#cbd5e1', pts:raw, dashed:true});
+    series.push({name:'Скользящее среднее (N='+N+')', color:'#059669', pts:filt});
+  }
+  else if(mode === 'alarm'){
+    const val=gv('alVal'), sig=gv('alNoise'), mn=gv('alMin'), mx=gv('alMax');
+    const raw=[], al=[];
+    let state=0;
+    for(let t=0;t<=120;t++){
+      const v = val + gauss(t, sig);
+      raw.push([t,v]);
+      state = (v < mn || v > mx) ? 1 : 0;
+      al.push([t, state ? 105 : null]); // точки аварии
+    }
+    series.push({name:'Сигнал', color:'#667eea', pts:raw});
+    series.push({name:'Нижний порог', color:'#d97706', pts:raw.map(p=>[p[0],mn]), dashed:true});
+    series.push({name:'Верхний порог', color:'#dc2626', pts:raw.map(p=>[p[0],mx]), dashed:true});
+    series.push({name:'Срабатывание сигнализации', color:'#dc2626', pts:al, scatter:true});
+  }
+  else if(mode === 'osc'){
+    const A=gv('oscA'), T=gv('oscT'), DC=gv('oscDC'), H3=gv('oscH3')/100;
+    const pts=[];
+    for(let t=0;t<=120;t+=0.25){
+      pts.push([t, DC + A*Math.sin(2*Math.PI*t/T) + A*H3*Math.sin(6*Math.PI*t/T)]);
+    }
+    series.push({name:'x(t)=DC+A·sin(2πt/T)+H3', color:'#7c3aed', pts});
+  }
+  return series;
+}
+
+/* ── Отрисовка ── */
+function draw(){
+  const series = buildSeries();
+  ctx.clearRect(0,0,cv.width,cv.height);
+  ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,cv.width,cv.height);
+
+  const L=70, R=25, T=40, B=55;
+  const W=cv.width-L-R, H=cv.height-T-B;
+
+  let xmax=-Infinity, xmin=Infinity, ymax=-Infinity, ymin=Infinity;
+  series.forEach(s=>s.pts.forEach(p=>{ if(p[1]===null) return;
+    if(p[0]<xmin)xmin=p[0]; if(p[0]>xmax)xmax=p[0];
+    if(p[1]<ymin)ymin=p[1]; if(p[1]>ymax)ymax=p[1]; }));
+  if(!isFinite(xmax)){ return; }
+  if(ymax===ymin){ ymax+=1; ymin-=1; }
+  const ypad=(ymax-ymin)*0.08; ymin-=ypad; ymax+=ypad;
+  const xpad=(xmax-xmin)*0.03||1; xmin-=xpad; xmax+=xpad;
+
+  const X = v => L + (v-xmin)/(xmax-xmin)*W;
+  const Y = v => T + H - (v-ymin)/(ymax-ymin)*H;
+
+  // сетка
+  ctx.strokeStyle='#e5e7eb'; ctx.lineWidth=1;
+  ctx.font='12px sans-serif'; ctx.fillStyle='#6b7280';
+  for(let i=0;i<=10;i++){
+    const x=L+W*i/10; ctx.beginPath(); ctx.moveTo(x,T); ctx.lineTo(x,T+H); ctx.stroke();
+    ctx.textAlign='center'; ctx.fillText((xmin+(xmax-xmin)*i/10).toFixed(0), x, T+H+18);
+  }
+  for(let i=0;i<=8;i++){
+    const y=T+H-H*i/8; ctx.beginPath(); ctx.moveTo(L,y); ctx.lineTo(L+W,y); ctx.stroke();
+    ctx.textAlign='right'; ctx.fillText((ymin+(ymax-ymin)*i/8).toFixed(0), L-8, y+4);
+  }
+
+  // оси
+  ctx.strokeStyle='#374151'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(L,T); ctx.lineTo(L,T+H); ctx.lineTo(L+W,T+H); ctx.stroke();
+
+  // подписи
+  ctx.fillStyle='#111827'; ctx.font='bold 14px sans-serif';
+  const title = document.getElementById('lblTitle').value;
+  if(title) ctx.fillText(title, L, T-15);
+  ctx.font='13px sans-serif';
+  ctx.fillText(document.getElementById('lblX').value, L+W, T+H+40);
+  ctx.save(); ctx.translate(18,T+H/2); ctx.rotate(-Math.PI/2);
+  ctx.textAlign='center'; ctx.fillText(document.getElementById('lblY').value,0,0); ctx.restore();
+
+  // легенда
+  let lx=L+10;
+  ctx.textAlign='left'; ctx.font='12px sans-serif';
+  series.forEach(s=>{
+    ctx.strokeStyle=s.color; ctx.lineWidth=3; ctx.beginPath();
+    ctx.moveTo(lx,T-12); ctx.lineTo(lx+20,T-12); ctx.stroke();
+    ctx.fillStyle='#374151'; ctx.fillText(s.name, lx+26, T-8);
+    lx += 26 + ctx.measureText(s.name).width + 18;
+  });
+
+  // кривые
+  series.forEach(s=>{
+    ctx.strokeStyle=s.color; ctx.fillStyle=s.color; ctx.lineWidth=2.5;
+    if(s.scatter){
+      s.pts.forEach(p=>{ if(p[1]===null)return;
+        ctx.beginPath(); ctx.arc(X(p[0]),Y(p[1]),3.5,0,7); ctx.fill(); });
+      return;
+    }
+    ctx.setLineDash(s.dashed?[6,5]:[]);
+    ctx.beginPath();
+    let started=false;
+    s.pts.forEach(p=>{ if(p[1]===null)return;
+      if(!started){ ctx.moveTo(X(p[0]),Y(p[1])); started=true; }
+      else ctx.lineTo(X(p[0]),Y(p[1])); });
+    ctx.stroke(); ctx.setLineDash([]);
+  });
+  window._series = series; window._Y = Y; window._ymin=ymin; window._ymax=ymax;
+}
+
+/* ── Скачивание PNG ── */
+document.getElementById('btnPng').onclick = ()=>{
+  const a = document.createElement('a');
+  a.download = 'grafik.png';
+  a.href = cv.toDataURL('image/png');
+  a.click();
+};
+
+document.getElementById('btnRandom').onclick = ()=>{
+  noiseSeed = [Math.random()*1000];
+  draw();
+};
+
+/* ── Задания с самопроверкой ── */
+const TASKS = {
+  free: {text:'📍 Постройте график линейно возрастающей зависимости: минимум 5 точек, при X=100 значение Y не менее 80.', check:()=>{
+      const pts = window._series[0].pts;
+      const last = pts[pts.length-1];
+      return pts.length>=5 && last[0]>=100 && last[1]>=80;
+  }},
+  step: {text:'📈 Переходная характеристика: добейтесь, чтобы за 60 с сигнал достиг не менее 90% установившегося значения. Подсказка: уменьшайте T.', check:()=>{
+      const pts = window._series[0].pts;
+      const K = parseFloat(document.getElementById('stepK').value);
+      const v60 = pts.find(p=>p[0]>=60);
+      return v60 && v60[1] >= 0.9*K;
+  }},
+  signal: {text:'📡 Фильтрация: при σ = 10 добейтесь, чтобы сглаженный сигнал (зелёный) отклонялся от 55% не более чем на ±2%. Подсказка: увеличивайте N.', check:()=>{
+      const sig = parseFloat(document.getElementById('sigNoise').value);
+      if(sig < 10) return {ok:false, msg:'Сначала выставьте шум σ = 10.'};
+      const N = parseFloat(document.getElementById('sigWin').value);
+      return N >= 12;
+  }},
+  alarm: {text:'🚨 Настройте сигнализацию: при X = 55% и σ = 10 срабатываний (красные точки) быть не должно. Подсказка: пороги min/max отступите от 55 на 2.5σ.', check:()=>{
+      const sig = parseFloat(document.getElementById('alNoise').value);
+      if(sig < 10) return {ok:false, msg:'Сначала выставьте шум σ = 10.'};
+      const mn=parseFloat(document.getElementById('alMin').value), mx=parseFloat(document.getElementById('alMax').value);
+      if(mn >= 55-2.5*sig || mx <= 55+2.5*sig) return {ok:false, msg:'Пороги слишком близко к сигналу.'};
+      return true;
+  }},
+  osc: {text:'〰️ Гармонический анализ: сделайте период T = 10 с и амплитуду A = 60%.', check:()=>{
+      return parseFloat(document.getElementById('oscT').value)===10 && parseFloat(document.getElementById('oscA').value)===60;
+  }},
+};
+
+function renderTask(){
+  const m = document.getElementById('mode').value;
+  document.getElementById('taskBox').innerHTML = '<div class="notice-box" style="margin:0">'+TASKS[m].text+'</div>';
+  document.getElementById('checkResult').innerHTML='';
+}
+
+document.getElementById('btnCheck').onclick = ()=>{
+  const m = document.getElementById('mode').value;
+  const r = TASKS[m].check();
+  const box = document.getElementById('checkResult');
+  if(r === true){ box.innerHTML='<div style="color:#059669;font-weight:600">✅ Верно! Задание выполнено. Скачайте PNG и приложите к практической работе.</div>'; }
+  else if(r && r.ok === false){ box.innerHTML='<div style="color:#d97706;font-weight:600">⚠️ '+r.msg+'</div>'; }
+  else { box.innerHTML='<div style="color:#dc2626;font-weight:600">❌ Пока не похоже на верный ответ — скорректируйте параметры.</div>'; }
+};
+
+/* ── Инициализация ── */
+document.getElementById('mode').addEventListener('change', ()=>{
+  ['free','step','signal','alarm','osc'].forEach(p=>{
+    document.getElementById('panel-'+p).style.display = (p===document.getElementById('mode').value)?'':'none';
+  });
+  renderTask(); draw();
+});
+document.querySelectorAll('input,textarea').forEach(el=>el.addEventListener('input', draw));
+document.getElementById('points').addEventListener('change', draw);
+
+noiseSeed=[42];
+renderTask(); draw();
+</script>
+{% endblock %}

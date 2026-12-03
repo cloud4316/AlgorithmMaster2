@@ -3194,6 +3194,11 @@ def pid_simulator(request):
     return render(request, 'works/pid_simulator.html')
 
 
+def graph_builder(request):
+    """Построитель графиков для МДК 03.02 — доступен без регистрации."""
+    return render(request, 'works/graph_builder.html')
+
+
 @login_required
 def circuit_editor_free(request):
     """Свободный симулятор без привязки к заданию."""

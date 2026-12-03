@@ -7,7 +7,10 @@
       <h1>Симулятор ПИД-регулятора</h1>
       <p class="page-subtitle">МДК 03.02 · Практическая работа: настройка регулятора</p>
     </div>
-    <a href="{% url 'theory_list' %}" class="btn btn-ghost btn-sm">← Теория</a>
+    <div style="display:flex;gap:.5rem">
+      <a href="{% url 'graph_builder' %}" class="btn btn-ghost btn-sm">🏗️ Построитель графиков</a>
+      <a href="{% url 'theory_list' %}" class="btn btn-ghost btn-sm">← Теория</a>
+    </div>
   </div>
 
   <div style="display:grid;grid-template-columns:320px 1fr;gap:1.5rem;align-items:start">
@@ -121,7 +124,7 @@
 .mt-2{margin-top:.5rem}
 </style>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="/static/vendor/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
 // ── Слайдеры ──────────────────────────────────────────────────────────────
 const sliders = {

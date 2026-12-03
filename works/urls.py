@@ -44,6 +44,7 @@ urlpatterns = [
 
     # ── ПИД-симулятор (МДК 03.02) ────────────────────────────────────────────
     path('pid-simulator/', views.pid_simulator, name='pid_simulator'),
+    path('graph-builder/', views.graph_builder, name='graph_builder'),
 
     # ── Симулятор схем (МПС) ───────────────────────────────────────────────────
     path('circuit/editor/',                  views.circuit_editor_free,       name='circuit_editor_free'),
