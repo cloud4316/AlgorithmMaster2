@@ -1,0 +1,32 @@
+{% extends 'works/base.html' %}
+{% block title %}Отзыв согласия{% endblock %}
+{% block content %}
+<div class="legal-doc">
+  <h1>Отзыв согласия на обработку персональных данных</h1>
+  <div class="legal-box">
+    <p>После отзыва согласия:</p>
+    <ul>
+      <li>учётная запись сразу блокируется, войти будет нельзя;</li>
+      <li>через {{ days }} дн. все ваши данные уничтожаются безвозвратно: решения, оценки, тесты, защиты, курсовые и загруженные файлы;</li>
+      <li>пока данные не уничтожены, отзыв можно отменить — обратитесь к Оператору;</li>
+      <li>продолжить работу на сайте можно будет только после новой регистрации.</li>
+    </ul>
+    <p>Перед удалением можно <a href="{% url 'my_data_export' %}">скачать свои данные</a>.</p>
+  </div>
+  <form method="post" class="legal-form">
+    {% csrf_token %}
+    <label class="legal-check">
+      <input type="checkbox" name="confirm">
+      <span>Я понимаю, что данные будут удалены без возможности восстановления</span>
+    </label>
+    <p style="margin-top:1rem"><label>Пароль для подтверждения<br>
+      <input type="password" name="password" class="form-input" style="max-width:320px" autocomplete="current-password"></label></p>
+    {% if error %}<p class="legal-error">{{ error }}</p>{% endif %}
+    <div class="legal-actions">
+      <button type="submit" class="btn" style="background:#dc2626;color:#fff">Отозвать согласие</button>
+      <a href="{% url 'profile' %}">Отмена</a>
+    </div>
+  </form>
+</div>
+{% include 'works/_legal_style.html' %}
+{% endblock %}

@@ -300,6 +300,25 @@ body.dark-mode .activity{background:#000000!important}
     {% endif %}
   </div>
 </section>
+<section class="pd-card">
+  <h3><i class="fas fa-user-shield"></i> Мои персональные данные</h3>
+  <p>Как сайт обрабатывает ваши данные — в <a href="{% url 'privacy_policy' %}">Политике</a>.</p>
+  <div class="pd-actions">
+    <a href="{% url 'my_data_export' %}" class="btn btn-outline"><i class="fas fa-download"></i> Скачать мои данные</a>
+    {% if not user.is_superuser %}
+    <a href="{% url 'pd_withdraw' %}" class="pd-danger"><i class="fas fa-user-slash"></i> Отозвать согласие и удалить данные</a>
+    {% endif %}
+  </div>
+</section>
+<style>
+.pd-card { max-width:1100px; margin:1.5rem auto 2rem; padding:1.2rem 1.4rem; background:#fff; border:1px solid #e5e7eb; border-radius:14px; }
+.pd-card h3 { margin:0 0 .4rem; font-size:1.05rem; }
+.pd-card p { margin:0 0 .8rem; color:#6b7280; font-size:.9rem; }
+.pd-card a { color:#4f46e5; }
+.pd-actions { display:flex; flex-wrap:wrap; gap:1rem; align-items:center; }
+.pd-card .pd-danger { color:#dc2626; font-size:.9rem; }
+body.dark-mode .pd-card { background:#1e293b; border-color:#334155; }
+</style>
 {% endblock %}
 {% block extra_js %}
 <script>

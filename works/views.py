@@ -4645,3 +4645,49 @@ def pd_consent_accept(request):
             return redirect(next_url)
         error = 'Чтобы пользоваться сайтом, нужно дать согласие на обработку персональных данных.'
     return render(request, 'works/legal_consent_accept.html', {'next': next_url, 'error': error})
+
+
+PD_WITHDRAW_GRACE_DAYS = 3   # за это время ошибочный отзыв можно отменить через преподавателя
+
+
+@login_required
+def my_data_export(request):
+    """«Скачать мои данные» — все записи пользователя в JSON (право на доступ, ст. 14 152-ФЗ)."""
+    import json as _json
+    from django.http import HttpResponse
+    from .pd_tools import export_user_data
+    payload = _json.dumps(export_user_data(request.user), ensure_ascii=False, indent=2, default=str)
+    resp = HttpResponse(payload, content_type='application/json; charset=utf-8')
+    resp['Content-Disposition'] = f'attachment; filename="my_data_{request.user.username}.json"'
+    return resp
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def pd_withdraw(request):
+    """Отзыв согласия: учётка блокируется сразу, данные уничтожаются после короткой паузы."""
+    from datetime import timedelta
+    from django.contrib.auth import logout as _logout
+    from .models import DataDeletionRequest
+    if request.user.is_superuser:
+        messages.error(request, 'Учётную запись администратора так удалить нельзя.')
+        return redirect('profile')
+    error = ''
+    if request.method == 'POST':
+        if request.POST.get('confirm') != 'on':
+            error = 'Отметьте, что понимаете последствия.'
+        elif not request.user.check_password(request.POST.get('password', '')):
+            error = 'Неверный пароль.'
+        else:
+            u = request.user
+            DataDeletionRequest.objects.create(
+                user_id_ref=u.id, username=u.username,
+                full_name=f'{u.last_name} {u.first_name}'.strip() or u.username,
+                reason='withdraw',
+                scheduled_for=timezone.now() + timedelta(days=PD_WITHDRAW_GRACE_DAYS),
+            )
+            u.is_active = False
+            u.save(update_fields=['is_active'])
+            _logout(request)
+            return render(request, 'works/legal_withdrawn.html', {'days': PD_WITHDRAW_GRACE_DAYS})
+    return render(request, 'works/legal_withdraw.html', {'error': error, 'days': PD_WITHDRAW_GRACE_DAYS})

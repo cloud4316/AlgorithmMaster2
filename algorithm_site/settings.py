@@ -68,6 +68,7 @@ MIDDLEWARE = [
     'works.optimized_middleware.OptimizedTimeTrackingMiddleware',
     'works.optimized_middleware.SessionTimeoutMiddleware',
     'works.optimized_middleware.UserActivityMiddleware',
+    'works.legal_middleware.PersonalDataConsentMiddleware',
 ]
 
 ROOT_URLCONF = 'algorithm_site.urls'
@@ -287,3 +288,7 @@ EMAIL_USE_TLS = True
 EMAIL_HOST_USER = os.environ.get('DJANGO_EMAIL_USER', '')
 EMAIL_HOST_PASSWORD = os.environ.get('DJANGO_EMAIL_PASSWORD', '')
 DEFAULT_FROM_EMAIL = f'AlgorithmMaster <{EMAIL_HOST_USER or "noreply@algorithmmaster.local"}>'
+
+
+# ── Персональные данные (152-ФЗ) ─────────────────────────────────────────────
+# Реквизиты оператора и дата редакции документов — в админке: «Реквизиты оператора ПДн».

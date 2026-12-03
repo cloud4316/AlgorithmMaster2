@@ -1,0 +1,11 @@
+{% extends 'works/base.html' %}
+{% block title %}Согласие отозвано{% endblock %}
+{% block content %}
+<div class="legal-doc">
+  <h1>Согласие отозвано</h1>
+  <p>Учётная запись заблокирована. Ваши данные будут уничтожены через {{ days }} дн.</p>
+  <p>Если это ошибка, до этого срока обратитесь к Оператору{% if pd_operator.email %} ({{ pd_operator.email }}){% endif %}.</p>
+  <p><a href="{% url 'home' %}">На главную</a></p>
+</div>
+{% include 'works/_legal_style.html' %}
+{% endblock %}
