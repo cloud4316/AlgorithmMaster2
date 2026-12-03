@@ -224,6 +224,17 @@ def home(request):  # Публичная страница — @login_required н
         except Subject.DoesNotExist:
             current_subject = subjects.first()
 
+        # Ограничение доступа студентов к своему предмету
+        if not request.user.is_staff:
+            allowed = _get_allowed_subjects(request.user)
+            if current_subject and not allowed.filter(pk=current_subject.pk).exists():
+                first_allowed = allowed.first()
+                if first_allowed:
+                    request.session['subject_slug'] = first_allowed.slug
+                    current_subject = first_allowed
+                    subject_slug = first_allowed.slug
+            subjects = allowed
+
         # Статистика только по текущему предмету
         subj_works = PracticalWork.objects.filter(is_active=True, subject=current_subject)
         total_works = subj_works.count()
@@ -371,6 +382,17 @@ def _subjects_for_group(group: str):
     if slugs:
         return Subject.objects.filter(slug__in=slugs)
     return Subject.objects.none()
+
+
+def _get_allowed_subjects(user):
+    """Вернуть Subject queryset для студента (по SubjectAccess). Staff видит всё."""
+    if user.is_staff:
+        return Subject.objects.filter(is_active=True)
+    allowed = SubjectAccess.objects.filter(user=user).values_list('subject_id', flat=True)
+    # asutps — публичный, доступен всем
+    return Subject.objects.filter(is_active=True).filter(
+        Q(id__in=allowed) | Q(slug__in=_PUBLIC_SUBJECT_SLUGS)
+    )
 
 
 def _assign_subjects_by_group(user):
@@ -1475,6 +1497,11 @@ def save_notes(request, lesson_id):
 
 def switch_subject(request, slug):
     subject = get_object_or_404(Subject, slug=slug, is_active=True)
+    # Студент может переключаться только на разрешённые предметы
+    if request.user.is_authenticated and not request.user.is_staff:
+        allowed = _get_allowed_subjects(request.user)
+        if not allowed.filter(pk=subject.pk).exists():
+            return redirect('home')
     request.session['subject_slug'] = subject.slug
     next_url = request.GET.get('next') or request.META.get('HTTP_REFERER', '/')
     if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
