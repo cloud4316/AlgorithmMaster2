@@ -1,0 +1,83 @@
+{% extends 'works/base.html' %}
+{% block title %}Итоговые работы{% endblock %}
+{% block content %}
+<div style="max-width:1100px;margin:0 auto;padding:2rem 1rem">
+  <h1 style="font-size:1.5rem;font-weight:700;margin:0 0 1.25rem"><i class="fas fa-flag-checkered"></i> Итоговые работы</h1>
+  {% include "works/_ai_status.html" %}
+
+  <form method="get" class="fl-filters">
+    <select name="subject" onchange="this.form.submit()">
+      {% for s in subjects %}<option value="{{ s.id }}" {% if selected_subject == s.id|stringformat:"s" %}selected{% endif %}>{{ s.title }}</option>{% endfor %}
+    </select>
+    <select name="group" onchange="this.form.submit()">
+      <option value="">Все группы</option>
+      {% for g in all_groups %}<option value="{{ g }}" {% if group == g %}selected{% endif %}>{{ g }}</option>{% endfor %}
+    </select>
+    <select name="status" onchange="this.form.submit()">
+      <option value="">Все статусы</option>
+      <option value="draft" {% if status == 'draft' %}selected{% endif %}>Выполняется ({{ counts.draft|default:0 }})</option>
+      <option value="submitted" {% if status == 'submitted' %}selected{% endif %}>На проверке ({{ counts.submitted|default:0 }})</option>
+      <option value="graded" {% if status == 'graded' %}selected{% endif %}>Оценено ({{ counts.graded|default:0 }})</option>
+    </select>
+    <span style="color:#6b7280;font-size:.9rem">Показано: {{ exams|length }}</span>
+  </form>
+
+  <form method="post" class="fl-mass" id="massSubmitForm"
+        onsubmit="var g=this.group.value; if(!g){alert('Выберите группу');return false;} return confirm('Сдать на проверку все начатые итоговые работы группы «'+g+'»?\n\nСтуденты этой группы больше не смогут их править. Неначатые работы (пустые) не тронуты.')">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="submit_group">
+    <i class="fas fa-paper-plane" style="color:#4f46e5"></i>
+    <select name="group">
+      <option value="">— группа —</option>
+      {% for g in all_groups %}<option value="{{ g }}" {% if group == g %}selected{% endif %}>{{ g }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-flag-checkered"></i> Сдать все на проверку</button>
+    <span style="color:#6b7280;font-size:.82rem">все начатые работы выбранной группы перейдут в «На проверке»</span>
+  </form>
+
+  <form method="post" class="fl-mass" id="massSubmitAllForm"
+        onsubmit="return confirm('Сдать на проверку ВСЕ начатые итоговые работы ПО ВСЕМ ГРУППАМ?\n\nСтуденты больше не смогут их править. Неначатые работы (пустые) не тронуты. ИИ проверит каждую работу в фоне.')">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="submit_all">
+    <button type="submit" class="btn btn-sm" style="background:#7c3aed;color:#fff"><i class="fas fa-paper-plane"></i> Сдать ВСЕ группы разом</button>
+    <span style="color:#6b7280;font-size:.82rem">все начатые работы всех групп и предметов перейдут в «На проверке»</span>
+  </form>
+
+  {% if exams %}
+  <div class="fl-table-wrap">
+    <table class="fl-table">
+      <thead><tr><th>Студент</th><th>Группа</th><th>Задача</th><th>Статус</th><th>Сдано</th><th>Время</th><th title="Уходы со вкладки">Вкладка</th><th>Оценка</th><th></th></tr></thead>
+      <tbody>
+      {% for e in exams %}
+        <tr>
+          <td>{{ e.student.last_name }} {{ e.student.first_name }}</td>
+          <td>{{ e.student.userprogress.group|default:"—" }}</td>
+          <td>{{ e.task.title }}</td>
+          <td><span class="fl-st fl-st-{{ e.status }}">{% if e.status == 'draft' and not e.started_at %}Не начато{% else %}{{ e.get_status_display }}{% endif %}</span></td>
+          <td>{{ e.submitted_at|date:"d.m H:i"|default:"—" }}</td>
+          <td>{{ e.time_spent_fmt|default:"—" }}</td>
+          <td style="text-align:center;{% if e.focus_losses %}color:#dc2626;font-weight:700{% endif %}">{{ e.focus_losses }}</td>
+          <td style="text-align:center;font-weight:700">{{ e.grade|default:"—" }}</td>
+          <td><a href="{% url 'final_exam_review' e.id %}">{% if e.status == 'submitted' %}Проверить{% else %}Открыть{% endif %} →</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p style="color:#6b7280">Пока никто не открывал итоговую работу. Вариант выдаётся студенту при первом открытии.</p>
+  {% endif %}
+</div>
+<style>
+.fl-filters{display:flex;gap:.75rem;flex-wrap:wrap;align-items:center;margin-bottom:1.25rem}
+.fl-mass{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;background:#eef2ff;border:1px solid #c7d2fe;border-radius:12px;padding:.7rem 1rem;margin-bottom:1.25rem}
+.fl-mass select{padding:.4rem .65rem;border:1px solid #d1d5db;border-radius:8px;font-size:.88rem}
+.fl-filters select{padding:.5rem .75rem;border:1px solid #d1d5db;border-radius:8px;font-size:.9rem}
+.fl-table-wrap{background:var(--card-bg,#fff);border:1px solid var(--border,#e5e7eb);border-radius:12px;overflow-x:auto}
+.fl-table{width:100%;border-collapse:collapse;font-size:.9rem}
+.fl-table th{padding:.7rem 1rem;text-align:left;font-weight:600;border-bottom:2px solid var(--border,#e5e7eb)}
+.fl-table td{padding:.65rem 1rem;border-bottom:1px solid var(--border,#f3f4f6)}
+.fl-st{padding:.15rem .55rem;border-radius:20px;font-size:.75rem;font-weight:700;white-space:nowrap}
+.fl-st-draft{background:#f3f4f6;color:#374151}.fl-st-submitted{background:#dbeafe;color:#1e40af}.fl-st-graded{background:#d1fae5;color:#065f46}
+</style>
+{% endblock %}

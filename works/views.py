@@ -870,6 +870,8 @@ def work_list(request):
 		'is_mobile': is_mobile,
 		'is_tablet': is_tablet,
 		'current_subject': current_subject,
+		'has_final': bool(current_subject and FinalTask.objects.filter(subject=current_subject, is_active=True).exists()),
+		'my_final': FinalExam.objects.filter(student=request.user, subject=current_subject).first() if current_subject else None,
 	}
 	if is_ajax:
 		ajax_context = {
@@ -4738,3 +4740,285 @@ def protected_media(request, path):
             if not own:
                 raise Http404
     return serve(request, path, document_root=settings.MEDIA_ROOT)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ИТОГОВАЯ РАБОТА
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _current_subject(request):
+    slug = request.session.get('subject_slug', 'python')
+    return Subject.objects.filter(slug=slug).first()
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def final_exam(request):
+    """Итоговая работа студента: случайная задача + 2 вопроса, выдаются один раз."""
+    if request.user.is_staff:
+        return redirect('final_exam_list')
+    subject = _current_subject(request)
+    if not subject or not _get_allowed_subjects(request.user).filter(pk=subject.pk).exists():
+        messages.error(request, 'Итоговая работа по этому предмету недоступна.')
+        return redirect('work_list')
+    exam = FinalExam.assign(request.user, subject)
+    if not exam:
+        messages.info(request, 'Итоговая работа по предмету ещё не подготовлена.')
+        return redirect('work_list')
+
+    exam.refresh_status()
+
+    if request.method == 'POST':
+        is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        action = request.POST.get('action', 'save')
+        if action == 'start':
+            if exam.status == 'draft' and not exam.started_at:
+                exam.started_at = timezone.now()
+                # Код из песочницы самопроверки переносится в работу
+                code = request.POST.get('code', '')[:50000]
+                if code:
+                    exam.code = code
+                    exam.save(update_fields=['started_at', 'code'])
+                else:
+                    exam.save(update_fields=['started_at'])
+            return redirect('final_exam')
+        if action == 'focus':
+            if exam.accepts_answers():
+                FinalExam.objects.filter(pk=exam.pk).update(focus_losses=F('focus_losses') + 1)
+            return JsonResponse({'ok': True})
+        if not exam.accepts_answers():
+            if is_ajax:
+                return JsonResponse({'ok': False, 'closed': True, 'error': 'Время вышло или работа уже сдана'})
+            return redirect('final_exam')
+        exam.code    = request.POST.get('code', '')[:50000]
+        exam.answer1 = request.POST.get('answer1', '')[:10000]
+        exam.answer2 = request.POST.get('answer2', '')[:10000]
+        fields = ['code', 'answer1', 'answer2']
+        if action in ('submit', 'timeout'):
+            # По таймеру сдаётся то, что успел написать; вручную — только заполненная работа
+            if action == 'submit' and not (exam.code.strip() and exam.answer1.strip() and exam.answer2.strip()):
+                messages.error(request, 'Заполните код и ответы на оба вопроса.')
+                exam.save(update_fields=fields)
+                return redirect('final_exam')
+            exam.status = 'submitted'
+            exam.submitted_at = min(timezone.now(), exam.expires_at)
+            fields += ['status', 'submitted_at']
+            exam.save(update_fields=fields)
+            messages.success(request, 'Время вышло — работа отправлена на проверку.' if action == 'timeout'
+                             else 'Итоговая работа отправлена на проверку.')
+            return redirect('final_exam')
+        exam.save(update_fields=fields)
+        if is_ajax:
+            return JsonResponse({'ok': True, 'saved_at': timezone.localtime().strftime('%H:%M:%S'),
+                                 'seconds_left': exam.seconds_left()})
+        messages.success(request, 'Черновик сохранён.')
+        return redirect('final_exam')
+
+    return render(request, 'works/final_exam.html', {'exam': exam, 'current_subject': subject})
+
+
+def _mass_submit_final_exams(to_submit):
+    """Переводит список FinalExam в «На проверке», уведомляет студентов
+    и запускает фоновую ИИ-проверку (вердикты сохраняются в работах)."""
+    now = timezone.now()
+    for e in to_submit:
+        e.status = 'submitted'
+        e.submitted_at = now
+    FinalExam.objects.bulk_update(to_submit, ['status', 'submitted_at'])
+    for e in to_submit:
+        Notification.send(e.student, 'commented',
+                          'Итоговая работа отправлена на проверку преподавателем',
+                          '', link='/final/')
+    import threading
+    exam_ids = [e.id for e in to_submit]
+
+    def _ai_check_batch(_ids):
+        from .ai_checker import ai_check_final_exam, _check_ollama
+        _oai_logger = logging.getLogger('ollama')
+        if not _check_ollama():
+            _oai_logger.warning('[ИИ] Массовая проверка %d работ отменена: Ollama недоступна.', len(_ids))
+            return
+        _oai_logger.info('[ИИ] Массовая проверка: %d работ в очереди...', len(_ids))
+        done = 0
+        for _id in _ids:
+            try:
+                exam = FinalExam.objects.get(id=_id)
+                verdict = ai_check_final_exam(exam)
+                if verdict is not None:
+                    exam.ai_verdict = verdict
+                    exam.save(update_fields=['ai_verdict'])
+                    done += 1
+            except Exception:
+                logger.exception('AI batch check failed for exam %s', _id)
+        _oai_logger.info('[ИИ] Массовая проверка завершена: вердиктов получено %d из %d.', done, len(_ids))
+
+    threading.Thread(target=_ai_check_batch, args=(exam_ids,), daemon=True).start()
+
+
+@_staff_required
+@require_http_methods(['GET', 'POST'])
+def final_exam_list(request):
+    """Итоговые работы студентов (учитель)."""
+    if request.method == 'POST' and request.POST.get('action') == 'submit_group':
+        # Массовая сдача: все начатые итоговые работы группы → «На проверке»
+        group = request.POST.get('group', '').strip()
+        if not group:
+            messages.error(request, 'Выберите группу.')
+            return redirect('final_exam_list')
+        from django.urls import reverse
+        drafts = list(FinalExam.objects.filter(student__userprogress__group=group, status='draft')
+                      .select_related('student'))
+        to_submit = [e for e in drafts if e.started_at]
+        skipped = len(drafts) - len(to_submit)
+        if to_submit:
+            _mass_submit_final_exams(to_submit)
+        msg = f'На проверку сдано работ: {len(to_submit)} (группа «{group}»).'
+        if to_submit:
+            msg += (' ИИ проверяет каждую работу в фоне — вердикты появятся внутри работ по мере готовности '
+                    '(примерно 1–2 минуты на работу): открывайте работу и смотрите блок «ИИ-проверка».')
+        if skipped:
+            msg += f' Пропущено неначатых: {skipped}.'
+        if to_submit:
+            messages.success(request, msg)
+        else:
+            messages.warning(request, msg + ' Сдавать нечего.')
+        return redirect(f"{reverse('final_exam_list')}?group={group}")
+
+    if request.method == 'POST' and request.POST.get('action') == 'submit_all':
+        # Массовая сдача ВСЕХ групп разом (по предмету из скрытого поля; пусто — все предметы)
+        from django.urls import reverse
+        subject_id = request.POST.get('subject', '').strip()
+        drafts = list(FinalExam.objects.filter(status='draft')
+                      .select_related('student', 'subject'))
+        if subject_id:
+            drafts = [e for e in drafts if str(e.subject_id) == subject_id]
+        to_submit = [e for e in drafts if e.started_at]
+        skipped = len(drafts) - len(to_submit)
+        groups = sorted({e.student.userprogress.group for e in to_submit
+                         if e.student.userprogress.group})
+        if to_submit:
+            _mass_submit_final_exams(to_submit)
+        subj_note = f' (предмет id={subject_id})' if subject_id else ' (все предметы)'
+        msg = (f'На проверку сдано работ: {len(to_submit)}{subj_note} — '
+               f'групп затронуто: {len(groups)}.')
+        if to_submit:
+            msg += (' ИИ проверяет каждую работу в фоне — вердикты появятся внутри работ по мере готовности '
+                    '(примерно 1–2 минуты на работу): открывайте работу и смотрите блок «ИИ-проверка».')
+        if skipped:
+            msg += f' Пропущено неначатых: {skipped}.'
+        if to_submit:
+            messages.success(request, msg)
+        else:
+            messages.warning(request, msg + ' Сдавать нечего.')
+        return redirect(reverse('final_exam_list'))
+
+    subjects = Subject.objects.filter(is_active=True, final_tasks__isnull=False).distinct().order_by('order')
+    subject_id = request.GET.get('subject') or (subjects[0].id if subjects else '')
+    group  = request.GET.get('group', '')
+    status = request.GET.get('status', '')
+    # Закрыть просроченные: время вышло, студент не сдал — засчитывается черновик
+    limit = timedelta(minutes=FinalExam.TIME_LIMIT_MIN)
+    FinalExam.objects.filter(
+        status='draft', started_at__lt=timezone.now() - limit - timedelta(seconds=FinalExam.GRACE_SECONDS)
+    ).update(status='submitted', submitted_at=F('started_at') + limit)
+    qs = FinalExam.objects.select_related('student', 'student__userprogress', 'task', 'subject')
+    if subject_id:
+        qs = qs.filter(subject_id=subject_id)
+    if group:
+        qs = qs.filter(student__userprogress__group=group)
+    if status:
+        qs = qs.filter(status=status)
+    qs = qs.order_by('student__userprogress__group', 'student__last_name', 'student__first_name')
+    all_groups = list(UserProgress.objects.filter(group__gt='')
+                      .values_list('group', flat=True).distinct().order_by('group'))
+    counts = dict(FinalExam.objects.filter(subject_id=subject_id or None)
+                  .values_list('status').annotate(c=Count('id')))
+    from works.ai_checker import ollama_status
+    return render(request, 'works/final_exam_list.html', {
+        'exams': qs, 'subjects': subjects, 'selected_subject': str(subject_id),
+        'all_groups': all_groups, 'group': group, 'status': status, 'counts': counts,
+        'ai_status': ollama_status(),
+    })
+
+
+@_staff_required
+@require_http_methods(['GET', 'POST'])
+def final_exam_review(request, exam_id):
+    """Просмотр и оценка итоговой работы."""
+    exam = get_object_or_404(FinalExam.objects.select_related('student', 'task', 'question1', 'question2'),
+                             id=exam_id)
+    exam.refresh_status()
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'grade':
+            try:
+                grade = int(request.POST.get('grade', ''))
+            except ValueError:
+                grade = 0
+            if grade not in (2, 3, 4, 5):
+                messages.error(request, 'Выберите оценку от 2 до 5.')
+                return redirect('final_exam_review', exam_id=exam.id)
+            exam.grade = grade
+            exam.teacher_comment = request.POST.get('teacher_comment', '').strip()
+            exam.status = 'graded'
+            exam.graded_by = request.user
+            exam.graded_at = timezone.now()
+            exam.save(update_fields=['grade', 'teacher_comment', 'status', 'graded_by', 'graded_at'])
+            Notification.send(exam.student, 'graded', f'Итоговая работа оценена: {grade}',
+                              exam.teacher_comment, link='/final/')
+            messages.success(request, f'Оценка {grade} выставлена.')
+        elif action == 'return':
+            exam.status = 'draft'
+            exam.teacher_comment = request.POST.get('teacher_comment', '').strip()
+            exam.grade = None
+            exam.started_at = None  # студент снова нажмёт «Начать» и получит новые 15 минут
+            exam.submitted_at = None
+            exam.save(update_fields=['status', 'teacher_comment', 'grade', 'started_at', 'submitted_at'])
+            Notification.send(exam.student, 'commented', 'Итоговая работа возвращена на доработку',
+                              exam.teacher_comment, link='/final/')
+            messages.success(request, 'Работа возвращена студенту.')
+        elif action == 'ai_check':
+            # ИИ-проверка всей работы: код + оба теоретических ответа
+            from .ai_checker import ai_check_final_exam, _check_ollama
+            if not _check_ollama():
+                messages.error(request, 'ИИ-проверка недоступна: локальная модель Ollama не отвечает.')
+            else:
+                verdict = ai_check_final_exam(exam)
+                if verdict is None:
+                    messages.error(request, 'ИИ-проверка недоступна: локальная модель Ollama не отвечает.')
+                else:
+                    exam.ai_verdict = verdict
+                    exam.save(update_fields=['ai_verdict'])
+                    messages.success(request, 'ИИ-проверка завершена.')
+        elif action == 'ai_grade':
+            # ИИ проверяет работу и сразу выставляет итоговую оценку
+            from .ai_checker import ai_grade_final_exam
+            result = ai_grade_final_exam(exam)
+            if result is None:
+                messages.error(request, 'ИИ-оценка недоступна: локальная модель Ollama не отвечает.')
+            elif result['grade'] is None:
+                messages.error(request, 'ИИ не смог определить оценку — попробуйте ещё раз или оцените вручную.')
+            else:
+                verdict = result['verdict']
+                verdict['grade'] = result['grade']
+                verdict['justification'] = result['justification']
+                verdict['graded_by_ai'] = True
+                exam.ai_verdict = verdict
+                exam.grade = result['grade']
+                exam.teacher_comment = result['justification']
+                exam.status = 'graded'
+                exam.graded_by = request.user
+                exam.graded_at = timezone.now()
+                exam.save(update_fields=['ai_verdict', 'grade', 'teacher_comment', 'status',
+                                         'graded_by', 'graded_at'])
+                Notification.send(exam.student, 'graded', f'Итоговая работа оценена: {result["grade"]}',
+                                  exam.teacher_comment, link='/final/')
+                messages.success(request, f'ИИ проверил работу и выставил оценку {result["grade"]}.')
+        elif action == 'reassign':
+            name = exam.student.get_full_name() or exam.student.username
+            exam.delete()
+            messages.success(request, f'Вариант {name} удалён — при следующем открытии выдастся новый.')
+            return redirect('final_exam_list')
+        return redirect('final_exam_review', exam_id=exam.id)
+    from works.ai_checker import ollama_status
+    return render(request, 'works/final_exam_review.html', {'exam': exam, 'ai_status': ollama_status()})

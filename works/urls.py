@@ -97,6 +97,9 @@ urlpatterns = [
     path('theory/search/', views.theory_search, name='theory_search'),
 
     # ── Курсовые работы ───────────────────────────────────────────────────────────
+    path('final/',                                 views.final_exam,        name='final_exam'),
+    path('teacher/final/',                         views.final_exam_list,   name='final_exam_list'),
+    path('teacher/final/<int:exam_id>/',           views.final_exam_review, name='final_exam_review'),
     path('teacher/coursework/',                    views.coursework_list,   name='coursework_list'),
     path('teacher/coursework/assign/',             views.coursework_assign, name='coursework_assign'),
     path('teacher/coursework/<int:cw_id>/edit/',   views.coursework_assign, name='coursework_edit'),

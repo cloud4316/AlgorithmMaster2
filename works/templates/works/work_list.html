@@ -70,9 +70,37 @@
     </div>
     {% endfor %}
   </div>
+
+  {% if has_final and not has_filters %}
+  <a href="{% if user.is_staff %}{% url 'final_exam_list' %}{% else %}{% url 'final_exam' %}{% endif %}" class="final-cta">
+    <span class="final-cta-icon"><i class="fas fa-flag-checkered"></i></span>
+    <span class="final-cta-text">
+      <span class="final-cta-title">ИТОГОВАЯ РАБОТА</span>
+      <span class="final-cta-sub">
+        {% if user.is_staff %}Варианты и оценки студентов
+        {% elif not my_final %}Случайная практическая задача и 2 теоретических вопроса
+        {% elif my_final.status == 'draft' %}Вариант выдан — продолжить выполнение
+        {% elif my_final.status == 'submitted' %}Отправлено, ждёт проверки
+        {% else %}Оценка: {{ my_final.grade }}{% endif %}
+      </span>
+    </span>
+    <i class="fas fa-arrow-right final-cta-arrow"></i>
+  </a>
+  {% endif %}
 </div>
 
 <style>
+.final-cta{display:flex;align-items:center;gap:1.25rem;margin-top:2rem;padding:1.6rem 2rem;border-radius:18px;
+  background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff!important;text-decoration:none;
+  box-shadow:0 10px 30px rgba(79,70,229,.35);transition:transform .15s,box-shadow .15s}
+.final-cta:hover{transform:translateY(-2px);box-shadow:0 14px 36px rgba(79,70,229,.45)}
+.final-cta-icon{flex:none;width:64px;height:64px;border-radius:16px;background:rgba(255,255,255,.18);
+  display:flex;align-items:center;justify-content:center;font-size:1.8rem}
+.final-cta-text{flex:1;display:flex;flex-direction:column;gap:.3rem;min-width:0}
+.final-cta-title{font-size:1.6rem;font-weight:800;letter-spacing:.06em}
+.final-cta-sub{font-size:.95rem;opacity:.9}
+.final-cta-arrow{font-size:1.4rem;opacity:.85}
+@media (max-width:600px){.final-cta{padding:1.1rem 1.2rem;gap:.9rem}.final-cta-icon{width:48px;height:48px;font-size:1.3rem}.final-cta-title{font-size:1.2rem}}
 .deadline-chip { transition: color .2s; }
 .deadline-chip.deadline-overdue { color: #ef4444 !important; }
 .deadline-chip.deadline-soon    { color: #f59e0b !important; }

@@ -1,0 +1,116 @@
+{% extends 'works/base.html' %}
+{% block title %}Итоговая работа — {{ exam.student.last_name }}{% endblock %}
+{% block content %}
+<div style="max-width:960px;margin:0 auto;padding:2rem 1rem">
+  <a href="{% url 'final_exam_list' %}?subject={{ exam.subject_id }}" style="font-size:.9rem">← Все итоговые работы</a>
+  <h1 style="font-size:1.4rem;margin:.5rem 0 .2rem">{{ exam.student.last_name }} {{ exam.student.first_name }}</h1>
+  {% include "works/_ai_status.html" %}
+  <p style="color:#6b7280;margin:0 0 1.25rem">{{ exam.student.userprogress.group|default:"" }} · {{ exam.get_status_display }}{% if exam.submitted_at %} · сдано {{ exam.submitted_at|date:"j E, H:i" }}{% endif %}{% if exam.grade %} · оценка <b>{{ exam.grade }}</b>{% endif %}
+    {% if exam.time_spent_fmt %} · затрачено {{ exam.time_spent_fmt }} из {{ exam.TIME_LIMIT_MIN }} мин{% endif %}
+    {% if exam.focus_losses %} · <span style="color:#dc2626;font-weight:600">уходов со вкладки: {{ exam.focus_losses }}</span>{% endif %}</p>
+
+  <div class="fr-block">
+    <div class="fr-h">Задача: {{ exam.task.title }}</div>
+    <div class="fr-muted">{{ exam.task.description|linebreaksbr }}</div>
+    <pre class="fr-code">{{ exam.code|default:"(код не написан)" }}</pre>
+  </div>
+  <div class="fr-block">
+    <div class="fr-h">Вопрос 1: {{ exam.question1.text }}</div>
+    <div class="fr-answer">{{ exam.answer1|default:"(нет ответа)" }}</div>
+  </div>
+  <div class="fr-block">
+    <div class="fr-h">Вопрос 2: {{ exam.question2.text }}</div>
+    <div class="fr-answer">{{ exam.answer2|default:"(нет ответа)" }}</div>
+  </div>
+
+  {% if exam.ai_verdict %}
+  <div class="fr-block fr-ai">
+    <div class="fr-h"><i class="fas fa-robot"></i> ИИ-проверка <span style="font-weight:400;font-size:.78rem;color:#6b7280">({{ exam.ai_verdict.checked_at }})</span>
+      {% if exam.ai_verdict.grade %}<span class="fr-badge" style="background:#4f46e5;color:#fff;font-size:.95rem;padding:.2rem .9rem">оценка {{ exam.ai_verdict.grade }}</span>{% endif %}
+    </div>
+    {% if exam.ai_verdict.summary %}<div style="margin-bottom:.6rem"><b>Итог ИИ:</b> {{ exam.ai_verdict.summary }}</div>{% endif %}
+    {% if exam.ai_verdict.justification %}<div style="margin-bottom:.6rem"><b>Обоснование ИИ:</b> {{ exam.ai_verdict.justification }}</div>{% endif %}
+    {% if exam.ai_verdict.code %}
+    <div class="fr-ai-part">
+      <div class="fr-ai-cap">Код
+        <span class="fr-badge fr-b-{{ exam.ai_verdict.code.solves }}">
+          {% if exam.ai_verdict.code.solves == 'yes' %}решает задачу{% elif exam.ai_verdict.code.solves == 'partially' %}частично решает{% else %}не решает задачу{% endif %}
+        </span>
+      </div>
+      {% if exam.ai_verdict.code.feedback %}<div>{{ exam.ai_verdict.code.feedback }}</div>{% endif %}
+      {% if exam.ai_verdict.code.issue %}<div class="fr-ai-issue">⚠ {{ exam.ai_verdict.code.issue }}</div>{% endif %}
+      {% if exam.ai_verdict.code.suggestion %}<div class="fr-ai-sugg">💡 {{ exam.ai_verdict.code.suggestion }}</div>{% endif %}
+    </div>
+    {% endif %}
+    {% if exam.ai_verdict.answer1 %}
+    <div class="fr-ai-part">
+      <div class="fr-ai-cap">Ответ 1
+        <span class="fr-badge fr-b-{{ exam.ai_verdict.answer1.verdict }}">
+          {% if exam.ai_verdict.answer1.verdict == 'correct' %}верно{% elif exam.ai_verdict.answer1.verdict == 'partial' %}частично верно{% else %}неверно{% endif %}
+        </span>
+      </div>
+      {% if exam.ai_verdict.answer1.comment %}<div>{{ exam.ai_verdict.answer1.comment }}</div>{% endif %}
+    </div>
+    {% endif %}
+    {% if exam.ai_verdict.answer2 %}
+    <div class="fr-ai-part">
+      <div class="fr-ai-cap">Ответ 2
+        <span class="fr-badge fr-b-{{ exam.ai_verdict.answer2.verdict }}">
+          {% if exam.ai_verdict.answer2.verdict == 'correct' %}верно{% elif exam.ai_verdict.answer2.verdict == 'partial' %}частично верно{% else %}неверно{% endif %}
+        </span>
+      </div>
+      {% if exam.ai_verdict.answer2.comment %}<div>{{ exam.ai_verdict.answer2.comment }}</div>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <form method="post" class="fr-block">
+    {% csrf_token %}
+    <div class="fr-h">Оценка</div>
+    <div class="fr-grades">
+      {% for g in "5432" %}
+      <label><input type="radio" name="grade" value="{{ g }}" {% if exam.grade|stringformat:"s" == g %}checked{% endif %}><span>{{ g }}</span></label>
+      {% endfor %}
+    </div>
+    <textarea name="teacher_comment" rows="3" placeholder="Комментарий студенту (необязательно)" class="form-input" style="width:100%;box-sizing:border-box;margin:.75rem 0">{{ exam.teacher_comment }}</textarea>
+    <div style="display:flex;gap:.6rem;flex-wrap:wrap">
+      <button type="submit" name="action" value="grade" class="btn btn-primary"><i class="fas fa-check"></i> Выставить оценку</button>
+      <button type="submit" name="action" value="return" class="btn btn-ghost"><i class="fas fa-undo"></i> Вернуть на доработку</button>
+      <button type="submit" name="action" value="ai_check" class="btn btn-ghost" style="color:#4f46e5" id="frAiBtn"
+              {% if not exam.code and not exam.answer1 and not exam.answer2 %}disabled title="Работа пуста — проверять нечего"{% endif %}
+              onclick="var s=this;this.form.querySelectorAll('button').forEach(function(b){if(b!==s)b.disabled=true});s.innerHTML='<i class=\'fas fa-spinner fa-spin\'></i> ИИ проверяет…';return true;">
+        <i class="fas fa-robot"></i> {% if exam.ai_verdict %}Проверить ИИ ещё раз{% else %}Проверить ИИ{% endif %}
+      </button>
+      <button type="submit" name="action" value="ai_grade" class="btn" style="background:#4f46e5;color:#fff" id="frAiGradeBtn"
+              {% if exam.status == 'draft' %}disabled title="Работа ещё выполняется — оценивать нечего"{% endif %}
+              onclick="if(!confirm('ИИ проверит работу и сразу выставит итоговую оценку студенту. Продолжить?'))return false;var s=this;this.form.querySelectorAll('button').forEach(function(b){if(b!==s)b.disabled=true});s.innerHTML='<i class=\'fas fa-spinner fa-spin\'></i> ИИ оценивает…';return true;">
+        <i class="fas fa-graduation-cap"></i> Оценить ИИ
+      </button>
+      <button type="submit" name="action" value="reassign" class="btn btn-ghost" style="color:#dc2626;margin-left:auto"
+              onclick="return confirm('Удалить этот вариант вместе с ответами? Студент получит новый случайный вариант.')"><i class="fas fa-random"></i> Выдать новый вариант</button>
+    </div>
+  </form>
+</div>
+<style>
+.fr-block{background:var(--card-bg,#fff);border:1px solid var(--border,#e5e7eb);border-radius:12px;padding:1.1rem 1.25rem;margin-bottom:1rem}
+.fr-h{font-weight:700;margin-bottom:.5rem}
+.fr-muted{color:#6b7280;font-size:.9rem;margin-bottom:.75rem}
+.fr-code{margin:0;padding:.9rem 1rem;border-radius:8px;background:#1e1e2e;color:#e5e7eb;white-space:pre-wrap;font-size:.85rem;overflow-x:auto}
+.fr-answer{white-space:pre-line;line-height:1.55}
+.fr-grades{display:flex;gap:.5rem}
+.fr-grades input{display:none}
+.fr-grades span{display:inline-flex;width:46px;height:46px;align-items:center;justify-content:center;border-radius:10px;border:2px solid #d1d5db;font-weight:800;font-size:1.2rem;cursor:pointer}
+.fr-grades input:checked+span{border-color:#4f46e5;background:#4f46e5;color:#fff}
+.fr-ai{border-left:4px solid #4f46e5}
+.fr-ai-part{border-top:1px dashed var(--border,#e5e7eb);padding-top:.6rem;margin-top:.6rem;line-height:1.5}
+.fr-ai-part:first-of-type{border-top:none;padding-top:0;margin-top:0}
+.fr-ai-cap{font-weight:700;margin-bottom:.25rem;display:flex;align-items:center;gap:.5rem}
+.fr-badge{font-size:.75rem;font-weight:600;padding:.15rem .6rem;border-radius:12px}
+.fr-b-yes,.fr-b-correct{background:#d1fae5;color:#065f46}
+.fr-b-partially,.fr-b-partial{background:#fef3c7;color:#92400e}
+.fr-b-no,.fr-b-wrong{background:#fee2e2;color:#991b1b}
+.fr-ai-issue{color:#b45309}
+.fr-ai-sugg{color:#2563eb}
+</style>
+{% endblock %}

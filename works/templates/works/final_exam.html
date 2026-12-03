@@ -1,0 +1,320 @@
+{% extends 'works/base.html' %}
+{% block title %}Итоговая работа — AlgorithmMaster{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/vendor/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="/static/vendor/codemirror/5.65.16/theme/dracula.min.css">
+<div class="page fe-page">
+  <div class="page-header">
+    <div>
+      <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.3rem;font-size:.82rem;color:{{ current_subject.color }}">
+        <i class="{{ current_subject.icon }}"></i><span>{{ current_subject.title }}</span>
+      </div>
+      <h1><i class="fas fa-flag-checkered"></i> Итоговая работа</h1>
+      <p class="page-subtitle">Вариант выдан {{ exam.assigned_at|date:"j E Y, H:i" }}</p>
+    </div>
+    <a href="{% url 'work_list' %}" class="btn btn-ghost"><i class="fas fa-arrow-left"></i> К практическим</a>
+  </div>
+
+  {% if exam.status == 'submitted' %}
+  <div class="fe-status fe-status-wait"><i class="fas fa-clock"></i> Работа отправлена {{ exam.submitted_at|date:"j E, H:i" }} и ждёт проверки преподавателем.</div>
+  {% elif exam.status == 'graded' %}
+  <div class="fe-status fe-status-done">
+    <div class="fe-grade fe-grade-{{ exam.grade }}">{{ exam.grade }}</div>
+    <div><b>Работа оценена</b>{% if exam.teacher_comment %}<div style="white-space:pre-line;margin-top:.3rem">{{ exam.teacher_comment }}</div>{% endif %}</div>
+  </div>
+  {% elif exam.teacher_comment %}
+  <div class="fe-status fe-status-return"><i class="fas fa-undo"></i> <div><b>Возвращено на доработку:</b><div style="white-space:pre-line">{{ exam.teacher_comment }}</div></div></div>
+  {% endif %}
+
+  {% if exam.status == 'draft' and not exam.started_at %}
+  <section class="card fe-card">
+    <div class="card-body fe-intro">
+      <div class="fe-intro-icon"><i class="fas fa-stopwatch"></i></div>
+      <h2>На выполнение — {{ exam.TIME_LIMIT_MIN }} минут</h2>
+      <ul>
+        <li>Вариант: 1 практическая задача и 2 теоретических вопроса.</li>
+        <li>Таймер запускается кнопкой «Начать» и не останавливается — даже если закрыть страницу.</li>
+        <li>Когда время выйдет, работа отправится автоматически с тем, что успели написать.</li>
+        <li>Копирование, вставка и перетаскивание текста запрещены.</li>
+        <li>Переходы на другие вкладки и окна фиксируются и видны преподавателю.</li>
+      </ul>
+      <form method="post" id="feStartForm" onsubmit="return confirm('Начать итоговую работу? Отсчёт {{ exam.TIME_LIMIT_MIN }} минут начнётся сразу.')">
+        {% csrf_token %}
+        <input type="hidden" name="code" id="feStartCode">
+        <button type="submit" name="action" value="start" class="btn btn-primary fe-start"><i class="fas fa-play"></i> Начать</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="card fe-card">
+    <div class="card-body">
+      <div class="fe-label"><span class="badge badge-success"><i class="fas fa-flask"></i></span> Песочница — проверьте код до старта</div>
+      <p class="text-muted" style="margin:0 0 .75rem">Здесь можно написать и запустить решение до начала отсчёта времени — копирование и вставка в песочнице разрешены. Написанный код автоматически перенесётся в работу при нажатии «Начать». После старта таймера копирование и вставка будут запрещены.</p>
+      <textarea id="feSandboxCode"></textarea>
+      <div class="fe-run">
+        <textarea id="feSandboxStdin" rows="2" placeholder="Входные данные для запуска (необязательно)"></textarea>
+        <button type="button" class="btn btn-ghost" id="feSandboxRun"><i class="fas fa-play"></i> Запустить</button>
+      </div>
+      <pre id="feSandboxOut" class="fe-out" hidden></pre>
+    </div>
+  </section>
+  {% else %}
+  {% if exam.status == 'draft' %}
+  <div class="fe-timer" id="feTimer"><i class="fas fa-stopwatch"></i> <span id="feTimeLeft">--:--</span>
+    <span class="fe-focus" id="feFocus" {% if not exam.focus_losses %}hidden{% endif %}>Уходов со вкладки: <b id="feFocusN">{{ exam.focus_losses }}</b></span>
+  </div>
+  {% endif %}
+  <form method="post" id="feForm" autocomplete="off">
+    {% csrf_token %}
+    <input type="hidden" name="action" id="feAction" value="save" disabled>
+    <section class="card fe-card">
+      <div class="card-body">
+        <div class="fe-label"><span class="badge badge-primary">Часть 1</span> Практическая задача</div>
+        <h2 class="fe-task-title">{{ exam.task.title }}</h2>
+        <div class="fe-desc">{{ exam.task.description|linebreaksbr }}</div>
+        {% if exam.task.input_example or exam.task.output_example %}
+        <div class="fe-examples">
+          {% if exam.task.input_example %}<div><div class="fe-ex-h">Ввод</div><pre>{{ exam.task.input_example }}</pre></div>{% endif %}
+          {% if exam.task.output_example %}<div><div class="fe-ex-h">Вывод</div><pre>{{ exam.task.output_example }}</pre></div>{% endif %}
+        </div>
+        {% endif %}
+        <textarea name="code" id="feCode">{{ exam.code }}</textarea>
+        {% if exam.status == 'draft' %}
+        <div class="fe-run">
+          <textarea id="feStdin" rows="2" placeholder="Входные данные для запуска (необязательно)"></textarea>
+          <button type="button" class="btn btn-ghost" id="feRunBtn"><i class="fas fa-play"></i> Запустить</button>
+        </div>
+        <pre id="feOut" class="fe-out" hidden></pre>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card fe-card">
+      <div class="card-body">
+        <div class="fe-label"><span class="badge badge-primary">Часть 2</span> Теоретический вопрос 1</div>
+        <p class="fe-q">{{ exam.question1.text }}</p>
+        <textarea name="answer1" rows="6" class="form-input fe-answer" {% if exam.status != 'draft' %}readonly{% endif %} placeholder="Развёрнутый ответ своими словами">{{ exam.answer1 }}</textarea>
+      </div>
+    </section>
+    <section class="card fe-card">
+      <div class="card-body">
+        <div class="fe-label"><span class="badge badge-primary">Часть 3</span> Теоретический вопрос 2</div>
+        <p class="fe-q">{{ exam.question2.text }}</p>
+        <textarea name="answer2" rows="6" class="form-input fe-answer" {% if exam.status != 'draft' %}readonly{% endif %} placeholder="Развёрнутый ответ своими словами">{{ exam.answer2 }}</textarea>
+      </div>
+    </section>
+
+    {% if exam.status == 'draft' %}
+    <div class="fe-actions">
+      <span id="feSaved" class="text-muted text-sm"></span>
+      <button type="submit" name="action" value="save" class="btn btn-ghost"><i class="fas fa-save"></i> Сохранить черновик</button>
+      <button type="submit" name="action" value="submit" class="btn btn-primary" id="feSubmit"><i class="fas fa-paper-plane"></i> Сдать работу</button>
+    </div>
+    {% endif %}
+  </form>
+  {% endif %}
+</div>
+<div class="fe-toast" id="feToast" hidden></div>
+
+<style>
+.fe-page{max-width:960px}
+.fe-card{margin-bottom:1.25rem}
+.fe-label{display:flex;align-items:center;gap:.5rem;font-weight:600;color:var(--text-muted,#6b7280);margin-bottom:.6rem}
+.fe-task-title{font-size:1.25rem;margin:0 0 .6rem}
+.fe-desc{line-height:1.6;margin-bottom:1rem}
+.fe-examples{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem;margin-bottom:1rem}
+.fe-ex-h{font-size:.78rem;font-weight:700;text-transform:uppercase;color:var(--text-muted,#6b7280);margin-bottom:.25rem}
+.fe-examples pre{margin:0;padding:.6rem .8rem;border-radius:8px;background:var(--bg-secondary,#f3f4f6);white-space:pre-wrap}
+.fe-page .CodeMirror{height:320px;border-radius:10px;font-size:14px}
+.fe-run{display:flex;gap:.6rem;margin-top:.75rem;align-items:stretch}
+.fe-run textarea{flex:1;border:1px solid var(--border,#d1d5db);border-radius:8px;padding:.5rem .7rem;font-family:monospace;font-size:.85rem;resize:vertical;background:var(--bg,#fff);color:var(--text)}
+.fe-out{margin:.75rem 0 0;padding:.75rem 1rem;border-radius:8px;background:#1e1e2e;color:#e5e7eb;max-height:260px;overflow:auto;white-space:pre-wrap}
+.fe-q{font-size:1.05rem;font-weight:600;line-height:1.5;margin:0 0 .75rem}
+.fe-answer{width:100%;box-sizing:border-box;resize:vertical;font-family:inherit;line-height:1.5}
+.fe-actions{display:flex;justify-content:flex-end;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:2rem}
+.fe-status{display:flex;align-items:center;gap:.9rem;padding:1rem 1.2rem;border-radius:12px;margin-bottom:1.25rem}
+.fe-status-wait{background:#dbeafe;color:#1e40af}
+.fe-status-done{background:#d1fae5;color:#065f46}
+.fe-status-return{background:#fef3c7;color:#92400e;align-items:flex-start}
+.fe-grade{flex:none;width:52px;height:52px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.6rem;font-weight:800;color:#fff;background:#10b981}
+.fe-grade-4{background:#3b82f6}.fe-grade-3{background:#f59e0b}.fe-grade-2{background:#ef4444}
+.fe-intro{text-align:center;padding:2rem 1.5rem}
+.fe-intro-icon{font-size:2.6rem;color:#4f46e5;margin-bottom:.5rem}
+.fe-intro h2{margin:0 0 1rem}
+.fe-intro ul{text-align:left;max-width:560px;margin:0 auto 1.5rem;line-height:1.7}
+.fe-start{font-size:1.1rem;padding:.75rem 2.2rem}
+.fe-timer{position:sticky;top:70px;z-index:50;display:flex;align-items:center;gap:.6rem;justify-content:center;
+  margin-bottom:1.25rem;padding:.7rem 1rem;border-radius:12px;background:#4f46e5;color:#fff;font-size:1.3rem;font-weight:800;
+  box-shadow:0 6px 18px rgba(79,70,229,.3);font-variant-numeric:tabular-nums}
+.fe-timer.fe-warn{background:#f59e0b}.fe-timer.fe-danger{background:#dc2626;animation:fePulse 1s infinite}
+@keyframes fePulse{50%{opacity:.75}}
+.fe-focus{font-size:.8rem;font-weight:600;background:rgba(255,255,255,.2);padding:.15rem .6rem;border-radius:20px;margin-left:.5rem}
+.fe-toast{position:fixed;bottom:1.5rem;left:50%;transform:translateX(-50%);background:#dc2626;color:#fff;padding:.7rem 1.2rem;border-radius:10px;z-index:9999;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+.fe-page .fe-card, .fe-page .fe-card *{-webkit-user-select:none;user-select:none}
+.fe-page textarea, .fe-page .CodeMirror *{-webkit-user-select:text;user-select:text}
+@media (max-width:600px){.fe-run{flex-direction:column}}
+</style>
+<script src="/static/vendor/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="/static/vendor/codemirror/5.65.16/mode/python/python.min.js"></script>
+<script src="/static/vendor/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+<script src="/static/vendor/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+{% if exam.status == 'draft' and not exam.started_at %}
+<script>
+(function(){
+  var sandbox = CodeMirror.fromTextArea(document.getElementById('feSandboxCode'), {
+    mode: 'python', theme: 'dracula', lineNumbers: true, indentUnit: 4, tabSize: 4,
+    indentWithTabs: false, autoCloseBrackets: true, matchBrackets: true,
+    dragDrop: false, spellcheck: false,
+    extraKeys: {Tab: function(cm){ cm.replaceSelection('    '); }}
+  });
+  var startForm = document.getElementById('feStartForm');
+  var csrf = startForm.querySelector('[name=csrfmiddlewaretoken]').value;
+  // Код песочницы переносится в работу при старте
+  startForm.addEventListener('submit', function(){
+    document.getElementById('feStartCode').value = sandbox.getValue();
+  });
+  // Проверка кода до старта таймера — копирование и вставка разрешены
+  document.getElementById('feSandboxRun').addEventListener('click', function(){
+    var btn = this, out = document.getElementById('feSandboxOut');
+    var fd = new FormData();
+    fd.append('code', sandbox.getValue());
+    fd.append('language', 'python');
+    fd.append('stdin', document.getElementById('feSandboxStdin').value);
+    btn.disabled = true; out.hidden = false; out.textContent = 'Выполняется…';
+    fetch('{% url "run_code_snippet" %}', {method: 'POST', body: fd, headers: {'X-CSRFToken': csrf}})
+      .then(function(r){ return r.json(); })
+      .then(function(d){ out.textContent = d.output; })
+      .catch(function(){ out.textContent = 'Ошибка сети'; })
+      .finally(function(){ btn.disabled = false; });
+  });
+})();
+</script>
+{% endif %}
+{% if exam.started_at or exam.status != 'draft' %}
+<script>
+(function(){
+  var editable = {% if exam.status == 'draft' %}true{% else %}false{% endif %};
+  var editor = CodeMirror.fromTextArea(document.getElementById('feCode'), {
+    mode: 'python', theme: 'dracula', lineNumbers: true, indentUnit: 4, tabSize: 4,
+    indentWithTabs: false, autoCloseBrackets: true, matchBrackets: true, readOnly: !editable,
+    dragDrop: false, spellcheck: false,
+    extraKeys: {Tab: function(cm){ cm.replaceSelection('    '); }}
+  });
+  if (!editable) return;
+
+  var form = document.getElementById('feForm');
+  var csrf = form.querySelector('[name=csrfmiddlewaretoken]').value;
+  var savedEl = document.getElementById('feSaved');
+  var toastEl = document.getElementById('feToast');
+  var toastTimer = null;
+  function toast(msg){
+    toastEl.textContent = msg; toastEl.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function(){ toastEl.hidden = true; }, 2500);
+  }
+  function post(action){
+    var fd = new FormData(form); fd.set('action', action);
+    return fetch(location.pathname, {method: 'POST', body: fd, headers: {'X-Requested-With': 'XMLHttpRequest'}})
+      .then(function(r){ return r.json(); });
+  }
+
+  // ── Запрет копирования, вставки и перетаскивания ──────────────────────
+  var BLOCK_MSG = 'Копирование и вставка во время итоговой работы запрещены';
+  ['paste', 'copy', 'cut', 'drop', 'dragstart'].forEach(function(ev){
+    document.addEventListener(ev, function(e){ e.preventDefault(); e.stopPropagation(); toast(BLOCK_MSG); }, true);
+    editor.on(ev, function(cm, e){ e.preventDefault(); toast(BLOCK_MSG); });
+  });
+  // Страховка: вставка через меню браузера или автозаполнение в редактор не попадёт
+  editor.on('beforeChange', function(cm, change){
+    if (change.origin === 'paste' || change.origin === 'drop') { change.cancel(); toast(BLOCK_MSG); }
+  });
+  document.addEventListener('keydown', function(e){
+    var k = (e.key || '').toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && ['c', 'v', 'x', 'a', 'insert'].indexOf(k) !== -1 ||
+        (e.shiftKey && k === 'insert')) {
+      e.preventDefault(); e.stopPropagation(); toast(BLOCK_MSG);
+    }
+  }, true);
+  form.querySelectorAll('textarea').forEach(function(t){ t.setAttribute('spellcheck', 'false'); });
+
+  // ── Уходы со вкладки ───────────────────────────────────────────────────
+  var focusN = {{ exam.focus_losses }}, lastLoss = 0;
+  function focusLost(){
+    var now = Date.now();
+    if (now - lastLoss < 1500) return;  // blur и visibilitychange приходят парой
+    lastLoss = now;
+    focusN++;
+    document.getElementById('feFocusN').textContent = focusN;
+    document.getElementById('feFocus').hidden = false;
+    var fd = new FormData(); fd.append('action', 'focus'); fd.append('csrfmiddlewaretoken', csrf);
+    navigator.sendBeacon ? navigator.sendBeacon(location.pathname, fd)
+                         : fetch(location.pathname, {method: 'POST', body: fd});
+  }
+  document.addEventListener('visibilitychange', function(){ if (document.hidden) focusLost(); });
+  window.addEventListener('blur', focusLost);
+
+  // ── Таймер: отсчёт от серверного остатка, а не от часов компьютера ─────
+  var deadline = Date.now() + {{ exam.seconds_left }} * 1000;
+  var timerEl = document.getElementById('feTimer'), leftEl = document.getElementById('feTimeLeft');
+  var finished = false;
+  function finish(){
+    if (finished) return;
+    finished = true;
+    editor.save();
+    var act = document.getElementById('feAction');
+    act.disabled = false; act.value = 'timeout';
+    window.onbeforeunload = null;
+    form.submit();
+  }
+  function tick(){
+    var left = Math.max(0, Math.round((deadline - Date.now()) / 1000));
+    var m = Math.floor(left / 60), s = left % 60;
+    leftEl.textContent = (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+    timerEl.classList.toggle('fe-warn', left <= 300 && left > 60);
+    timerEl.classList.toggle('fe-danger', left <= 60);
+    if (left <= 0) finish();
+  }
+  tick(); setInterval(tick, 1000);
+
+  // ── Автосохранение раз в 10 секунд ─────────────────────────────────────
+  var dirty = false;
+  editor.on('change', function(){ dirty = true; });
+  form.querySelectorAll('.fe-answer').forEach(function(t){ t.addEventListener('input', function(){ dirty = true; }); });
+  setInterval(function(){
+    if (!dirty || finished) return;
+    editor.save(); dirty = false;
+    post('save').then(function(d){
+      if (d.ok) {
+        savedEl.textContent = 'Сохранено в ' + d.saved_at;
+        deadline = Date.now() + d.seconds_left * 1000;
+      } else if (d.closed) { finished = true; location.reload(); }
+    }).catch(function(){ dirty = true; });
+  }, 10000);
+  window.onbeforeunload = function(){ if (dirty) { editor.save(); post('save'); } };
+
+  form.addEventListener('submit', function(e){
+    editor.save();
+    if (finished) return;
+    if (e.submitter && e.submitter.value === 'submit' &&
+        !confirm('Сдать итоговую работу? После отправки изменить ответы будет нельзя.')) {
+      e.preventDefault(); return;
+    }
+    window.onbeforeunload = null;
+  });
+
+  document.getElementById('feRunBtn').addEventListener('click', function(){
+    var btn = this, out = document.getElementById('feOut');
+    var fd = new FormData();
+    fd.append('code', editor.getValue());
+    fd.append('language', 'python');
+    fd.append('stdin', document.getElementById('feStdin').value);
+    btn.disabled = true; out.hidden = false; out.textContent = 'Выполняется…';
+    fetch('{% url "run_code_snippet" %}', {method: 'POST', body: fd, headers: {'X-CSRFToken': csrf}})
+      .then(function(r){ return r.json(); })
+      .then(function(d){ out.textContent = d.output; })
+      .catch(function(){ out.textContent = 'Ошибка сети'; })
+      .finally(function(){ btn.disabled = false; });
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

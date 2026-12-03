@@ -1,0 +1,18 @@
+{% if ai_status %}
+<style>
+.ai-status{display:inline-flex;align-items:center;gap:.4rem;font-size:.8rem;font-weight:600;
+  padding:.3rem .8rem;border-radius:20px;white-space:nowrap}
+.ai-status i{font-size:.85rem}
+.ai-on{background:#d1fae5;color:#065f46;border:1px solid #6ee7b7}
+.ai-off{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
+</style>
+{% if ai_status.ok %}
+<span class="ai-status ai-on" title="Ollama отвечает. Проверено в {{ ai_status.checked_at }}">
+  <i class="fas fa-robot"></i> ИИ работает · {{ ai_status.installed|default:ai_status.model }}
+</span>
+{% else %}
+<span class="ai-status ai-off" title="{{ ai_status.error }}. Проверено в {{ ai_status.checked_at }}">
+  <i class="fas fa-robot"></i> ИИ недоступен — {{ ai_status.error }}
+</span>
+{% endif %}
+{% endif %}
