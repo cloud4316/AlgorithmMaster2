@@ -1,0 +1,1282 @@
+{% extends 'works/base.html' %}
+{% block title %}Сценарий занятия{% endblock %}
+
+{% block extra_head %}
+<style>
+.sc-wrap { max-width: 1200px; margin: 0 auto; }
+.sc-topbar { display:flex; align-items:center; gap:14px; margin-bottom:28px; padding-bottom:18px; border-bottom:2px solid #f1f5f9; }
+.sc-back { width:36px; height:36px; border-radius:10px; background:#f1f5f9; border:none; display:grid; place-items:center; color:#64748b; text-decoration:none; font-size:.95rem; transition:background .15s; }
+.sc-back:hover { background:#e2e8f0; color:#1e293b; }
+.sc-topbar-title h1 { font-size:1.3rem; font-weight:800; color:#0f172a; margin:0 0 2px; }
+.sc-topbar-title p  { font-size:.82rem; color:#64748b; margin:0; }
+
+.sc-tabs { display:flex; gap:4px; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:12px; padding:5px; margin-bottom:22px; }
+.sc-tabs::-webkit-scrollbar { display:none; }
+.sc-tab { flex-shrink:0; padding:8px 18px; border-radius:8px; border:none; font-size:.85rem; font-weight:600; cursor:pointer; color:#64748b; background:transparent; transition:all .15s; white-space:nowrap; }
+.sc-tab:hover { color:#1e293b; background:#fff; }
+.sc-tab.active { background:#fff; color:#4f46e5; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+
+.sc-panel { display:none; }
+.sc-panel.active { display:block; }
+
+.subj-row { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px; }
+.subj-btn { padding:6px 16px; border-radius:8px; border:1.5px solid #e2e8f0; font-size:.82rem; font-weight:600; cursor:pointer; background:#fff; color:#64748b; transition:all .15s; }
+.subj-btn:hover { border-color:#4f46e5; color:#4f46e5; }
+.subj-btn.active { background:#4f46e5; color:#fff; border-color:#4f46e5; }
+
+/* Two-column layout: scenario LEFT, lesson list RIGHT */
+.sc-content-layout { display:flex; gap:18px; align-items:flex-start; }
+.sc-scenario-area { flex:1; min-width:0; }
+.ls-panel { width:310px; flex-shrink:0; position:sticky; top:72px; max-height:calc(100vh - 90px); overflow-y:auto; background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:12px; padding:12px; }
+.ls-panel::-webkit-scrollbar { width:4px; }
+.ls-panel::-webkit-scrollbar-thumb { background:#cbd5e1; border-radius:4px; }
+.ls-panel-title { font-size:.72rem; font-weight:700; text-transform:uppercase; letter-spacing:.09em; color:#94a3b8; margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid #e2e8f0; }
+.ls-mod-hdr { font-size:.72rem; font-weight:700; color:#4f46e5; text-transform:uppercase; letter-spacing:.06em; margin:10px 0 6px; padding-left:4px; }
+.ls-item { display:flex; gap:8px; align-items:flex-start; padding:9px 10px; border-radius:8px; cursor:pointer; border:1.5px solid transparent; margin-bottom:4px; background:#fff; transition:all .15s; }
+.ls-item:hover { border-color:#c7d2fe; background:#eef2ff; }
+.ls-item.active { border-color:#4f46e5; background:#eef2ff; }
+.ls-num { font-size:.68rem; font-weight:700; color:#94a3b8; min-width:18px; padding-top:2px; }
+.ls-info { flex:1; min-width:0; }
+.ls-title { font-size:.8rem; font-weight:600; color:#0f172a; line-height:1.35; display:block; }
+.ls-dur { font-size:.68rem; color:#94a3b8; margin-top:2px; display:block; }
+.ls-empty { font-size:.82rem; color:#94a3b8; text-align:center; padding:16px 0; }
+
+.placeholder-msg { background:#f8fafc; border:2px dashed #e2e8f0; border-radius:12px; padding:48px 24px; text-align:center; color:#94a3b8; font-size:.9rem; }
+
+/* Meta bar */
+.meta-bar { background:#0f172a; color:#e2e8f0; border-radius:10px; padding:14px 20px; margin-bottom:18px; display:flex; flex-wrap:wrap; gap:18px; align-items:center; }
+.meta-item { display:flex; align-items:center; gap:8px; font-size:.82rem; }
+.meta-icon { width:26px; height:26px; border-radius:6px; background:rgba(255,255,255,.12); display:grid; place-items:center; font-size:.82rem; }
+
+/* Timing */
+.timing-bar { background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:10px; padding:14px 18px; margin-bottom:18px; }
+.timing-title { font-weight:700; font-size:.78rem; color:#94a3b8; text-transform:uppercase; letter-spacing:.08em; margin-bottom:10px; }
+.timing-row { display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid #f1f5f9; font-size:.85rem; }
+.timing-row:last-child { border-bottom:none; }
+.t-name { color:#475569; }
+.t-dur  { font-family:monospace; font-weight:700; color:#4f46e5; font-size:.82rem; }
+
+/* Stages */
+.stage { background:#fff; border:1.5px solid #e2e8f0; border-radius:12px; margin-bottom:12px; overflow:hidden; }
+.stage-hd { display:flex; align-items:center; gap:12px; padding:14px 18px; cursor:pointer; user-select:none; transition:background .12s; }
+.stage-hd:hover { background:#f8fafc; }
+.stage.open .stage-hd { border-bottom:1px solid #e2e8f0; }
+.stage-num { width:30px; height:30px; border-radius:50%; background:#4f46e5; color:#fff; display:grid; place-items:center; font-size:.75rem; font-weight:700; flex-shrink:0; }
+.stage-name { font-weight:700; font-size:.95rem; flex:1; color:#0f172a; }
+.tbadge { font-family:monospace; font-size:.72rem; font-weight:700; background:#eef2ff; color:#4f46e5; padding:3px 10px; border-radius:20px; white-space:nowrap; }
+.chev { width:17px; height:17px; color:#94a3b8; transition:transform .2s; flex-shrink:0; }
+.stage.open .chev { transform:rotate(180deg); }
+.stage-body { display:none; padding:16px; flex-direction:column; gap:11px; }
+.stage.open .stage-body { display:flex; }
+
+/* Blocks */
+.blk { border-radius:8px; padding:12px 14px; border-left:3px solid; }
+.blk-say { background:#fffbeb; border-color:#fcd34d; }
+.blk-say .blk-lbl { color:#92400e; }
+.blk-do  { background:#f0fdf4; border-color:#86efac; }
+.blk-do  .blk-lbl { color:#14532d; }
+.blk-tip { background:#faf5ff; border-color:#d8b4fe; }
+.blk-tip .blk-lbl { color:#581c87; }
+.task-html { font-size:.85rem; color:#1e293b; line-height:1.6; margin-bottom:10px; }
+.task-html h3 { font-size:.9rem; font-weight:700; margin:.6rem 0 .3rem; color:#0f172a; }
+.task-html p,
+.task-html ol,
+.task-html ul { margin:.25rem 0; padding-left:1.2rem; }
+.task-html li { margin:.15rem 0; }
+.task-html code { background:#f1f5f9; border-radius:4px; padding:1px 5px; font-size:.8rem; font-family:monospace; }
+.task-html pre { background:#f1f5f9; border-radius:6px; padding:8px 12px; font-size:.8rem; overflow-x:auto; }
+.task-html table { border-collapse:collapse; font-size:.8rem; margin:.4rem 0; }
+.task-html th, .task-html td { border:1px solid #e2e8f0; padding:4px 8px; }
+.blk-lbl { font-size:.67rem; font-weight:700; text-transform:uppercase; letter-spacing:.09em; margin-bottom:8px; }
+.quote { font-style:italic; background:rgba(0,0,0,.04); border-radius:5px; padding:7px 11px; margin:5px 0; font-size:.88rem; line-height:1.5; }
+.alist { margin:0; padding:0 0 0 18px; font-size:.88rem; }
+.alist li+li { margin-top:5px; }
+.crit-row { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.cbadge { font-size:.67rem; font-weight:700; padding:3px 9px; border-radius:20px; background:#eef2ff; color:#059669; border:1px solid #e0e7ff; }
+.code-block { background:#1e293b; color:#e2e8f0; border-radius:8px; padding:12px; font-size:.78rem; overflow-x:auto; margin:8px 0; font-family:monospace; white-space:pre; }
+
+/* lesson-variant (for static tabs) */
+.lesson-variant { display:none; }
+.lesson-variant.active { display:block; }
+
+@media (max-width: 768px) {
+  .sc-content-layout { flex-direction:column-reverse; }
+  .ls-panel { width:100%; position:static; max-height:none; }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-xl py-4 sc-wrap">
+
+  <div class="sc-topbar">
+    <a href="{% url 'admin_panel' %}" class="sc-back"><i class="fas fa-arrow-left"></i></a>
+    <div class="sc-topbar-title">
+      <h1>Сценарий занятия</h1>
+    </div>
+  </div>
+
+  <div class="sc-tabs" role="tablist">
+    <button class="sc-tab active" onclick="showMainTab('pd',this)">📘 Теория (ПД/МДК)</button>
+    <button class="sc-tab" onclick="showMainTab('lpz',this)">🔬 ЛПЗ</button>
+    <button class="sc-tab" onclick="showMainTab('oup',this)">📚 ОУП офлайн</button>
+    <button class="sc-tab" onclick="showMainTab('up',this)">🏭 УП / ПП</button>
+    <button class="sc-tab" onclick="showMainTab('att',this)">🎓 Аттестация</button>
+    <button class="sc-tab" onclick="showMainTab('online',this)">💻 Онлайн (ВКС)</button>
+  </div>
+
+  <!-- ТЕОРИЯ -->
+  <div id="tab-pd" class="sc-panel active">
+    <div id="pd-subj-row" class="subj-row"></div>
+    <div class="sc-content-layout">
+      <div class="sc-scenario-area" id="pd-scenario">
+        <div class="placeholder-msg"><i class="fas fa-arrow-right" style="margin-right:8px"></i>Выберите тему в списке справа</div>
+      </div>
+      <div class="ls-panel">
+        <div class="ls-panel-title">Темы занятий</div>
+        <div id="pd-ls-content"><p class="ls-empty">Загрузка…</p></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ЛПЗ -->
+  <div id="tab-lpz" class="sc-panel">
+    <div id="lpz-subj-row" class="subj-row"></div>
+    <div class="sc-content-layout">
+      <div class="sc-scenario-area" id="lpz-scenario">
+        <div class="placeholder-msg"><i class="fas fa-arrow-right" style="margin-right:8px"></i>Выберите работу в списке справа</div>
+      </div>
+      <div class="ls-panel">
+        <div class="ls-panel-title">Практические работы</div>
+        <div id="lpz-ls-content"><p class="ls-empty">Загрузка…</p></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ОУП офлайн -->
+  <div id="tab-oup" class="sc-panel">
+    <div id="oup-subj-row" class="subj-row"></div>
+    <div class="sc-content-layout">
+      <div class="sc-scenario-area" id="oup-scenario">
+        <div class="placeholder-msg"><i class="fas fa-arrow-right" style="margin-right:8px"></i>Выберите тему в списке справа</div>
+      </div>
+      <div class="ls-panel">
+        <div class="ls-panel-title">Темы ОУП</div>
+        <div id="oup-ls-content"><p class="ls-empty">Загрузка…</p></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- УП / ПП -->
+  <div id="tab-up" class="sc-panel">
+    <div class="meta-bar">
+      <div class="meta-item"><span class="meta-icon">🏭</span>Учебная / производственная практика — 3РЭУ-2</div>
+      <div class="meta-item"><span class="meta-icon">⏱</span>360 мин (8 ч.)</div>
+      <div class="meta-item"><span class="meta-icon">🏆</span>Макс. 43 б.</div>
+    </div>
+    <div class="timing-bar">
+      <div class="timing-title">Хронометраж дня УП/ПП</div>
+      <div class="timing-row"><span class="t-name">Инструктаж по ТБ + вводное слово</span><span class="t-dur">30 мин</span></div>
+      <div class="timing-row"><span class="t-name">Практическое задание (первый блок)</span><span class="t-dur">135 мин</span></div>
+      <div class="timing-row"><span class="t-name">Обед</span><span class="t-dur">30 мин</span></div>
+      <div class="timing-row"><span class="t-name">Практическое задание (второй блок)</span><span class="t-dur">135 мин</span></div>
+      <div class="timing-row"><span class="t-name">Оформление дневника + итог дня</span><span class="t-dur">30 мин</span></div>
+    </div>
+
+    <div class="stage open">
+      <div class="stage-hd" onclick="toggleStage(this)">
+        <div class="stage-num">1</div><div class="stage-name">Инструктаж по ТБ</div>
+        <span class="tbadge">30 мин</span><svg class="chev" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"/></svg>
+      </div>
+      <div class="stage-body">
+        <div class="blk blk-do"><div class="blk-lbl">✓ Обязательно</div>
+          <ul class="alist">
+            <li>Журнал инструктажа: каждый студент подписывает — без подписи к работе не допускается</li>
+            <li>Ознакомить с маршрутным листом задания на день</li>
+            <li>Проверить наличие дневника практики у каждого</li>
+            <li>Напомнить: все записи — в дневник ежедневно, пропущенный день = незачёт</li>
+          </ul>
+        </div>
+        <div class="blk blk-say"><div class="blk-lbl">💬 Вводное слово</div>
+          <div class="quote">«Добрый день. Сегодня день практики. Задание на день: [уточнить по программе практики]. Результат к концу дня: заполненный дневник, выполненное задание, подпись руководителя.»</div>
+          <div class="quote">«Правила: самостоятельно не включать/выключать оборудование. При нештатной ситуации — немедленно сообщить мне. Телефон убрать.»</div>
+        </div>
+        <div class="crit-row">
+          <span class="cbadge">✓ Инструктаж по ТБ — до 4 б. (обязательно)</span>
+          <span class="cbadge">✓ Журнал инструктажа подписан — обязательно</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage open">
+      <div class="stage-hd" onclick="toggleStage(this)">
+        <div class="stage-num">2</div><div class="stage-name">Практическое задание</div>
+        <span class="tbadge">270 мин</span><svg class="chev" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"/></svg>
+      </div>
+      <div class="stage-body">
+        <div class="blk blk-do"><div class="blk-lbl">✓ Сопровождение студентов</div>
+          <ul class="alist">
+            <li>Обход каждые 45–60 мин, фиксация прогресса в чек-листе практики</li>
+            <li>Оценивать: самостоятельность, точность выполнения, качество оформления</li>
+            <li>При системных ошибках у нескольких студентов — остановить группу, разобрать совместно</li>
+            <li>Не выполнять за студента — задавать наводящие вопросы</li>
+            <li>Фиксировать: кто опережает план, кто отстаёт — скорректировать задание</li>
+          </ul>
+        </div>
+        <div class="blk blk-tip"><div class="blk-lbl">💡 Критерии оценки практики</div>
+          <ul class="alist">
+            <li>Соблюдение техники безопасности — до 4 б. (снижается при нарушениях)</li>
+            <li>Качество выполнения задания — до 10 б.</li>
+            <li>Самостоятельность работы — до 6 б.</li>
+            <li>Ведение дневника практики — до 4 б.</li>
+          </ul>
+        </div>
+        <div class="crit-row">
+          <span class="cbadge">✓ Наблюдение — до 8 б.</span>
+          <span class="cbadge">✓ Самостоятельность — до 6 б.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage open">
+      <div class="stage-hd" onclick="toggleStage(this)">
+        <div class="stage-num">3</div><div class="stage-name">Оформление дневника + итог дня</div>
+        <span class="tbadge">30 мин</span><svg class="chev" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"/></svg>
+      </div>
+      <div class="stage-body">
+        <div class="blk blk-say"><div class="blk-lbl">💬 Итог дня</div>
+          <div class="quote">«Что выполнили сегодня? Что не удалось и почему? Записать в дневник вывод по дню. Задание на завтра: [уточнить по программе].»</div>
+          <div class="quote">«Кто не закончил задание — доделать самостоятельно и показать мне завтра до начала занятий.»</div>
+        </div>
+        <div class="blk blk-do"><div class="blk-lbl">✓ Проверка дневников</div>
+          <ul class="alist">
+            <li>Дата, наименование задания, выполненный объём работ</li>
+            <li>Вывод по дню — минимум 3 предложения</li>
+            <li>Подпись руководителя практики</li>
+            <li>Фото рабочего места / результата — отправить в общий чат группы</li>
+          </ul>
+        </div>
+        <div class="crit-row">
+          <span class="cbadge">✓ Итог дня — до 2 б.</span>
+          <span class="cbadge">✓ Дневник оформлен — до 4 б.</span>
+        </div>
+      </div>
+    </div>
+  </div><!-- /tab-up -->
+
+  <!-- АТТЕСТАЦИЯ -->
+  <div id="tab-att" class="sc-panel">
+    <div class="subj-row">
+      <button class="subj-btn active" onclick="showVar('att','exam')">Зачёт / Экзамен</button>
+      <button class="subj-btn" onclick="showVar('att','diff')">Дифференцированный зачёт</button>
+    </div>
+
+    <div id="att-exam" class="lesson-variant active">
+      <div class="meta-bar">
+        <div class="meta-item"><span class="meta-icon">🎓</span>Зачёт / Экзамен — 3РЭУ-2</div>
+        <div class="meta-item"><span class="meta-icon">⏱</span>90 мин</div>
+        <div class="meta-item"><span class="meta-icon">🏆</span>Макс. 25 б.</div>
+      </div>
+      <div class="timing-bar">
+        <div class="timing-title">Хронометраж — зачёт (устный / письменный)</div>
+        <div class="timing-row"><span class="t-name">Подготовка аудитории + инструктаж</span><span class="t-dur">10 мин</span></div>
+        <div class="timing-row"><span class="t-name">Подготовка студентов (билеты)</span><span class="t-dur">20 мин</span></div>
+        <div class="timing-row"><span class="t-name">Ответы студентов</span><span class="t-dur">50 мин</span></div>
+        <div class="timing-row"><span class="t-name">Объявление результатов + документация</span><span class="t-dur">10 мин</span></div>
+      </div>
+      <div class="stage open">
+        <div class="stage-hd" onclick="toggleStage(this)">
+          <div class="stage-num">1</div><div class="stage-name">Подготовка аудитории + инструктаж</div>
+          <span class="tbadge">10 мин</span><svg class="chev" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"/></svg>
+        </div>
+        <div class="stage-body">
+          <div class="blk blk-do"><div class="blk-lbl">✓ До начала (за 15 мин)</div>
+            <ul class="alist">
+              <li>Разложить билеты рубашкой вверх</li>
+              <li>Ведомость и зачётные книжки подготовлены</li>
+              <li>Рассадить студентов по одному — не рядом с друзьями</li>
+              <li>На доске: правила проведения зачёта</li>
+            </ul>
+          </div>
+          <div class="blk blk-say"><div class="blk-lbl">💬 Инструктаж</div>
+            <div class="quote">«Правила: один билет — берёте сразу, не меняете. 20 минут на подготовку. Отвечаете устно. При списывании — удаление, "незачтено" без пересдачи в этот день.»</div>
+            <div class="quote">«Телефоны убрать полностью. Разрешено: ручка, тетрадь для черновика — только чистые листы. Начинаем.»</div>
+          </div>
+          <div class="crit-row"><span class="cbadge">✓ Организация — до 4 б.</span></div>
+        </div>
+      </div>
+      <div class="stage open">
+        <div class="stage-hd" onclick="toggleStage(this)">
+          <div class="stage-num">2</div><div class="stage-name">Ответы студентов</div>
+          <span class="tbadge">50 мин</span><svg class="chev" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"/></svg>
+        </div>
+        <div class="stage-body">
+          <div class="blk blk-do"><div class="blk-lbl">✓ Порядок опроса</div>
+            <ul class="alist">
+              <li>Вызывать по 2–3 студента одновременно (готовятся, пока отвечает предыдущий)</li>
+              <li>При неполном ответе — задать 2–3 уточняющих вопроса</li>
+              <li>Оценку «зачтено/незачтено» выставлять сразу в ведомость</li>
+              <li>Пересдача — отдельно по расписанию, не в этот же день</li>
+            </ul>
+          </div>
+          <div class="blk blk-tip"><div class="blk-lbl">💡 Критерии оценки ответа</div>
+            <ul class="alist">
+              <li>Полнота ответа — до 5 б.</li>
+              <li>Точность терминологии — до 3 б.</li>
+              <li>Примеры / применение в специальности — до 3 б.</li>
+              <li>Самостоятельность (без наводок) — до 4 б.</li>
+            </ul>
+          </div>
+          <div class="crit-row">
+            <span class="cbadge">✓ Объективность — до 5 б.</span>
+            <span class="cbadge">✓ Доп. вопросы при неполном ответе — до 3 б.</span>
+          </div>
+        </div>
+      </div>
+      <div class="stage open">
+        <div class="stage-hd" onclick="toggleStage(this)">
+          <div class="stage-num">3</div><div class="stage-name">Объявление результатов + документация</div>
+          <span class="tbadge">10 мин</span><svg class="chev" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"/></svg>
+        </div>
+        <div class="stage-body">
+          <div class="blk blk-say"><div class="blk-lbl">💬 Объявление результатов</div>
+            <div class="quote">«Результаты: [перечислить по ведомости — зачтено/незачтено]. Кто не сдал — пересдача [дата по расписанию]. Вопросы — ко мне лично после.»</div>
+          </div>
+          <div class="blk blk-do"><div class="blk-lbl">✓ Документация</div>
+            <ul class="alist">
+              <li>Ведомость подписана, сдать в учебную часть в течение дня</li>
+              <li>Зачётные книжки оформлены (при наличии)</li>
+              <li>Отметки внести в МЭШ / AlgorithmMaster</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div><!-- /att-exam -->
+
+    <div id="att-diff" class="lesson-variant">
+      <div class="meta-bar">
+        <div class="meta-item"><span class="meta-icon">📋</span>Дифференцированный зачёт — 3РЭУ-2</div>
+        <div class="meta-item"><span class="meta-icon">⏱</span>90 мин</div>
+        <div class="meta-item"><span class="meta-icon">🏆</span>Макс. 25 б.</div>
+      </div>
+      <div class="timing-bar">
+        <div class="timing-title">Хронометраж — дифференцированный зачёт</div>
+        <div class="timing-row"><span class="t-name">Инструктаж + рассадка</span><span class="t-dur">5 мин</span></div>
+        <div class="timing-row"><span class="t-name">Письменная часть (тест / задание)</span><span class="t-dur">40 мин</span></div>
+        <div class="timing-row"><span class="t-name">Устная часть (при необходимости — пограничные оценки)</span><span class="t-dur">35 мин</span></div>
+        <div class="timing-row"><span class="t-name">Объявление оценок + документация</span><span class="t-dur">10 мин</span></div>
+      </div>
+      <div class="stage open">
+        <div class="stage-hd" onclick="toggleStage(this)">
+          <div class="stage-num">1</div><div class="stage-name">Письменная часть</div>
+          <span class="tbadge">40 мин</span><svg class="chev" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"/></svg>
+        </div>
+        <div class="stage-body">
+          <div class="blk blk-say"><div class="blk-lbl">💬 Инструктаж</div>
+            <div class="quote">«Раздаю варианты. 2 варианта — чередуются по рядам. Разрешено: ручка, черновик. Запрещено: телефон, конспект, разговоры. Время — 40 минут.»</div>
+          </div>
+          <div class="blk blk-tip"><div class="blk-lbl">💡 Критерии оценки</div>
+            <ul class="alist">
+              <li>«5» — 90–100% верных ответов</li>
+              <li>«4» — 75–89%</li>
+              <li>«3» — 60–74%</li>
+              <li>«2» — менее 60%</li>
+            </ul>
+          </div>
+          <div class="blk blk-do"><div class="blk-lbl">✓ Контроль во время работы</div>
+            <ul class="alist">
+              <li>Обход каждые 10 мин — фиксировать, кто не пишет</li>
+              <li>При списывании — забрать работу, выставить «2», занести в ведомость</li>
+              <li>За 5 мин до конца — предупредить о времени</li>
+            </ul>
+          </div>
+          <div class="crit-row">
+            <span class="cbadge">✓ Контроль — до 6 б.</span>
+            <span class="cbadge">✓ Объективность — до 5 б.</span>
+          </div>
+        </div>
+      </div>
+      <div class="stage open">
+        <div class="stage-hd" onclick="toggleStage(this)">
+          <div class="stage-num">2</div><div class="stage-name">Устная часть (пограничные оценки)</div>
+          <span class="tbadge">35 мин</span><svg class="chev" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"/></svg>
+        </div>
+        <div class="stage-body">
+          <div class="blk blk-say"><div class="blk-lbl">💬 Устный опрос</div>
+            <div class="quote">«Иванов — ваша письменная работа на границе "3/4". Отвечаете устно на 2 вопроса — они определят итоговую оценку.»</div>
+          </div>
+          <div class="blk blk-do"><div class="blk-lbl">✓ Итоговые документы</div>
+            <ul class="alist">
+              <li>Ведомость — все оценки выставлены, подписана</li>
+              <li>Зачётные книжки при наличии оформлены</li>
+              <li>Отметить в МЭШ / AlgorithmMaster</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div><!-- /att-diff -->
+  </div><!-- /tab-att -->
+
+  <!-- ОНЛАЙН (ВКС) -->
+  <div id="tab-online" class="sc-panel">
+    <div id="online-subj-row" class="subj-row"></div>
+    <div class="sc-content-layout">
+      <div class="sc-scenario-area" id="online-scenario">
+        <div class="placeholder-msg"><i class="fas fa-arrow-right" style="margin-right:8px"></i>Выберите тему в списке справа</div>
+      </div>
+      <div class="ls-panel">
+        <div class="ls-panel-title">Темы ВКС</div>
+        <div id="online-ls-content"><p class="ls-empty">Загрузка…</p></div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /sc-wrap -->
+
+{% block extra_js %}
+<script>
+var ITEMS = {{ lessons_json|safe }};
+
+var CHEV = '<svg class="chev" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"/></svg>';
+
+function showMainTab(id, btn) {
+  document.querySelectorAll('.sc-panel').forEach(function(p){ p.classList.remove('active'); });
+  document.querySelectorAll('.sc-tab').forEach(function(b){ b.classList.remove('active'); });
+  document.getElementById('tab-' + id).classList.add('active');
+  btn.classList.add('active');
+}
+
+function showVar(tab, variant) {
+  document.querySelectorAll('#tab-' + tab + ' .lesson-variant').forEach(function(v){ v.classList.remove('active'); });
+  document.querySelectorAll('#tab-' + tab + ' .subj-btn').forEach(function(b){ b.classList.remove('active'); });
+  document.getElementById(tab + '-' + variant).classList.add('active');
+  event.currentTarget.classList.add('active');
+}
+
+function toggleStage(hd) {
+  hd.closest('.stage').classList.toggle('open');
+}
+
+/* ─── helpers ─── */
+function esc(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function q(t)  { return '<div class="quote">«' + esc(t) + '»</div>'; }
+function qr(t) { return '<div class="quote">«' + t + '»</div>'; }
+function ul(arr) { return '<ul class="alist">' + arr.map(function(x){ return '<li>'+x+'</li>'; }).join('') + '</ul>'; }
+function say(lbl,body)  { return '<div class="blk blk-say"><div class="blk-lbl">💬 '+lbl+'</div>'+body+'</div>'; }
+function doB(lbl,body)  { return '<div class="blk blk-do"><div class="blk-lbl">✓ '+lbl+'</div>'+body+'</div>'; }
+function tip(lbl,body)  { return '<div class="blk blk-tip"><div class="blk-lbl">💡 '+lbl+'</div>'+body+'</div>'; }
+function crit(arr) { return '<div class="crit-row">'+arr.map(function(x){ return '<span class="cbadge">✓ '+x+'</span>'; }).join('')+'</div>'; }
+
+function stg(num, name, badge, body) {
+  return '<div class="stage open"><div class="stage-hd" onclick="toggleStage(this)">'+
+    '<div class="stage-num">'+num+'</div>'+
+    '<div class="stage-name">'+name+'</div>'+
+    '<span class="tbadge">'+badge+'</span>'+CHEV+
+    '</div><div class="stage-body">'+body+'</div></div>';
+}
+
+function metaBar(icon, label, time, score) {
+  return '<div class="meta-bar">'+
+    '<div class="meta-item"><span class="meta-icon">'+icon+'</span>'+esc(label)+'</div>'+
+    '<div class="meta-item"><span class="meta-icon">⏱</span>'+time+'</div>'+
+    '<div class="meta-item"><span class="meta-icon">🏆</span>'+score+'</div></div>';
+}
+
+function timBar(theme, rows) {
+  var r = rows.map(function(x){ return '<div class="timing-row"><span class="t-name">'+x[0]+'</span><span class="t-dur">'+x[1]+'</span></div>'; }).join('');
+  return '<div class="timing-bar"><div class="timing-title">Хронометраж — тема: '+esc(theme)+'</div>'+r+'</div>';
+}
+
+/* ─── subject type ─── */
+function stype(subj) {
+  var s = (subj||'').toLowerCase();
+  if (s.indexOf('мдк.01') >= 0 || s.indexOf('программ') >= 0 || s.indexOf('прикл') >= 0) return 'prog';
+  if (s.indexOf('мдк.03') >= 0 || s.indexOf('асутп') >= 0 || s.indexOf('автомат') >= 0) return 'asup';
+  if (s.indexOf('матем') >= 0) return 'math';
+  return 'other';
+}
+
+/* ─── motivation block by subject ─── */
+function motivation(item) {
+  var st = stype(item.subject_title);
+  var t = item.title, mod = item.module_title || item.subject_title;
+  var s3 = '';
+  if (st === 'prog') {
+    s3 = say('Мотивация — 2 мин',
+      qr('«Представьте: вы разрабатываете промышленную систему на Python. Работодатель на собеседовании спрашивает именно «'+esc(t)+'» — это Top-5 тем в вакансиях Junior/Middle разработчика. Не знаешь — не берут.»') +
+      qr('«Раздел «'+esc(mod)+'» — это не абстрактная теория. Это код, который уже сегодня работает на серверах предприятий. Вы это освоите прямо сейчас.»')
+    ) + say('Постановка цели — 1 мин',
+      q('Цель занятия: понять и уметь применять «'+t+'». Запишите в тетрадь.') +
+      qr('«К концу занятия вы должны: 1) объяснить суть «'+esc(t)+'» своими словами; 2) привести пример из практики; 3) '+(item.has_code?'написать код самостоятельно':'решить задачу по теме')+'.»')
+    ) + say('Актуализация — 4 мин',
+      q('Иванов — что изучали на прошлом занятии по разделу «'+mod+'»? [Пауза 5 сек. Ждать.] Правильно. Это напрямую связано с сегодняшней темой.') +
+      q('Петрова — приведите пример из жизни или практики, где встречается тема «'+t+'». [Принять ответ.] Отлично.') +
+      q('Сидоров — что нужно знать из предыдущих тем, чтобы понять «'+t+'»? [Принять.] Именно это нам и пригодится.')
+    ) + crit(['Мотивация — до 4 б.', 'Постановка цели — до 2 б.', 'Актуализация — до 2 б.']);
+  } else if (st === 'asup') {
+    s3 = say('Мотивация — 2 мин',
+      qr('«На любом промышленном предприятии — нефтеперегонка, энергетика, химия — тема «'+esc(t)+'» встречается каждый день. 87% вакансий инженера АСУТП требуют знания этой области. Не знаешь — не возьмут.»') +
+      qr('«Раздел «'+esc(mod)+'» — это то, что вы будете применять с первого дня работы. Не "когда-нибудь потом" — с первого рабочего дня.»')
+    ) + say('Постановка цели — 1 мин',
+      q('Цель: знать «'+t+'» и уметь объяснить её применение в реальной АСУ. Записываем.') +
+      q('К концу занятия: 1) объяснить суть «'+t+'» для объекта управления; 2) описать работу в схеме ОС; 3) привести производственный пример.')
+    ) + say('Актуализация — 4 мин',
+      q('Сидоров — что такое обратная связь в системе управления? [Ждать.] Верно. Без ОС — управление вслепую.') +
+      q('Петрова — назовите параметры, которые регулирует АСУТП на производстве. [Ждать.] Правильно: температура, давление, уровень, расход.') +
+      q('Иванов — что произойдёт, если управляющее воздействие не скорректировать при изменении нагрузки? [Принять.] Именно. Вот зачем нужна тема «'+t+'».')
+    ) + crit(['Мотивация — до 4 б.', 'Цель — до 2 б.', 'Актуализация — до 2 б.']);
+  } else if (st === 'math') {
+    s3 = say('Мотивация — 2 мин',
+      qr('«Математика — язык инженера. Без знания «'+esc(t)+'» невозможно написать ни одну расчётную формулу для схемы или системы управления. ПИД-регулятор, расчёт тока, фильтры — везде это применяется напрямую.»') +
+      q('Ваша специальность — техника. Техника без математики — просто железо. Сегодня вы получаете инструмент.')
+    ) + say('Постановка цели — 1 мин',
+      q('Цель: знать «'+t+'» и применять к задачам специальности. Записываем.') +
+      q('К концу занятия: 1) сформулировать определение; 2) применить правила к конкретным примерам; 3) решить задачи самостоятельно.')
+    ) + say('Актуализация — 4 мин',
+      q('Иванов — что изучали на прошлом занятии? Как это связано с «'+t+'»? [Ждать.]') +
+      q('Петрова — где в физике или электронике встречается сегодняшняя тема? [Принять.]') +
+      q('Запишите в тетрадь: что уже знаете по теме «'+t+'»? 30 секунд. [Ждать.] Иванов, зачитайте.')
+    ) + crit(['Мотивация — до 4 б.', 'Цель — до 2 б.', 'Актуализация — до 2 б.']);
+  } else {
+    s3 = say('Мотивация — 2 мин',
+      q('Тема «'+t+'» — фундаментальная часть вашей специальности. Без неё невозможно освоить следующие разделы.') +
+      q('Раздел «'+mod+'» охватывает понятия, которые применяются в профессиональной деятельности каждый день.')
+    ) + say('Постановка цели — 1 мин',
+      q('Цель: изучить «'+t+'» и уметь применять знания. Записываем в тетрадь.') +
+      q('К концу занятия: 1) объяснить суть понятия; 2) привести пример применения; 3) выполнить задание самостоятельно.')
+    ) + say('Актуализация — 4 мин',
+      q('Что изучали на прошлом занятии? [Опрос 2–3 студентов.] Сегодня продолжаем.') +
+      q('Где в профессии встречается тема «'+t+'»? [Принять 1–2 ответа.]')
+    ) + crit(['Мотивация — до 4 б.', 'Цель — до 2 б.', 'Актуализация — до 2 б.']);
+  }
+  return s3;
+}
+
+/* ─── main stage by subject ─── */
+function mainStg(item, mainMin) {
+  var st = stype(item.subject_title);
+  var t = item.title;
+  var b1 = Math.round(mainMin * 0.34);
+  var b2 = Math.round(mainMin * 0.34);
+  var b3 = mainMin - b1 - b2;
+  var c = '';
+
+  if (st === 'prog') {
+    c += say('Блок 1 — Теория «'+esc(t)+'» ('+b1+' мин)',
+      q('Разбираем тему «'+t+'» по плану: 1) определение и суть; 2) синтаксис / структура в Python; 3) когда и зачем применяется.') +
+      q('Записываем ключевое определение. [Диктовать медленно, ждать пока запишут.] Теперь — схема на доске.') +
+      q('На слайде 2 — типичное использование «'+t+'» в реальном проекте. Разберём каждую строку вместе.')
+    );
+    if (item.has_code && item.code_snippet) {
+      c += doB('Демонстрация кода — Python IDLE ('+b2+' мин)',
+        q('Открываем Python IDLE. Пишем вместе — Иванов, называйте следующую строку.') +
+        '<pre class="code-block">'+esc(item.code_snippet.substring(0,350))+'</pre>' +
+        ul(['Запускаем — смотрим вывод, объясняем каждую строку', 'Меняем входные данные — наблюдаем, как изменится результат', 'Петрова — что произойдёт если изменить [параметр]? [Ждать.]'])
+      );
+    } else if (item.has_code) {
+      c += doB('Демонстрация на Python IDLE ('+b2+' мин)',
+        q('Открываем Python IDLE. Пишем вместе — называйте следующую строку.') +
+        ul(['Базовый пример по теме «'+t+'»', 'Запустить, объяснить вывод', 'Изменить параметры — показать, как меняется поведение', 'Типичная ошибка — намеренно допустить, разобрать'])
+      );
+    } else {
+      c += say('Блок 2 — Разбор на доске ('+b2+' мин)',
+        q('На доске — пример по теме «'+t+'». Разбираем пошагово.') +
+        q('Студент у доски (Иванов) — решаем пример 2. Остальные — в тетради. Проверяем вместе.')
+      );
+    }
+    c += doB('Мини-задание ('+b3+' мин) — самостоятельно в тетрадь',
+      q('Задача: [написать на доске условие по теме «'+t+'»]. Начинайте. Время — '+b3+' мин.') +
+      ul(['Дать время, затем Петрова показывает решение', 'Проверить у 2–3 студентов', 'Разобрать типичные ошибки'])
+    );
+    c += crit(['Логика изложения — до 5 б.', 'Наглядность (доска/слайды) — до 4 б.', 'Демонстрация — до 4 б.', 'Вовлечённость — до 3 б.']);
+
+  } else if (st === 'asup') {
+    c += say('Блок 1 — Теория «'+esc(t)+'» ('+b1+' мин)',
+      q('Тема «'+t+'» — основа работы автоматики. Разберём: 1) суть и назначение; 2) как работает в схеме АСУТП; 3) параметры и влияние на объект управления.') +
+      q('На слайде 2 — структурная схема. Где находится «'+t+'» в общей системе управления? Записываем ключевые формулы.')
+    );
+    c += say('Блок 2 — Симулятор ('+b2+' мин)',
+      q('Открываем AlgorithmMaster → ПИД-симулятор. Устанавливаем параметры по теме «'+t+'».') +
+      q('Запускаем. Что наблюдаем? Иванов — прокомментируйте график. [Ждать.]') +
+      q('Изменяем параметр. Видите разницу? Вот как «'+t+'» влияет на поведение системы.')
+    );
+    c += doB('Мини-задание ('+b3+' мин)',
+      q('Самостоятельно: настройте параметры так, чтобы система удерживала уставку. Запишите результат в тетрадь.') +
+      ul(['Через '+b3+' мин — Петрова называет параметры и результат', 'Разобрать типичные ошибки'])
+    );
+    c += crit(['Логика изложения — до 5 б.', 'Демонстрация — до 4 б.', 'Мини-задание — до 4 б.']);
+
+  } else if (st === 'math') {
+    c += say('Блок 1 — Определение и правила «'+esc(t)+'» ('+b1+' мин)',
+      q('Ключевое определение — записываем. [Диктовать медленно.] Геометрический смысл: [объяснить у доски]. Физический смысл для специальности: [связать с электроникой/автоматикой].') +
+      q('Таблица основных формул по теме «'+t+'» — слайд 2. Записываем в тетрадь.')
+    );
+    c += say('Блок 2 — Правила + примеры у доски ('+b2+' мин)',
+      q('Три ключевых правила. Разбираем поочерёдно с примерами.') +
+      q('Задача 1 на доске — решаем вместе. Иванов — назовите первый шаг. [Ждать.]') +
+      q('Задача 2 — студент у доски (Петрова). Остальные в тетради. Проверяем вместе.')
+    );
+    c += doB('Самостоятельная работа — карточки ('+b3+' мин)',
+      q('На столах — карточки с задачами по теме «'+t+'». '+b3+' минут. Начинайте.') +
+      ul(['Обойти, посмотреть на работы', 'Ответы — на доске', 'Разобрать самую частую ошибку'])
+    );
+    c += crit(['Логика изложения — до 5 б.', 'Примеры + доска — до 4 б.', 'Самостоятельная работа — до 3 б.']);
+
+  } else {
+    c += say('Блок 1 — Теория «'+esc(t)+'» ('+b1+' мин)',
+      q('Разбираем тему «'+t+'» по плану. Ключевое определение — записываем в тетрадь.') +
+      q('На слайде — схема / ключевые понятия. Объясняем каждый элемент.')
+    );
+    c += say('Блок 2 — Примеры и разбор ('+b2+' мин)',
+      q('Разберём конкретные примеры применения «'+t+'». [Показать 2–3 примера на доске.]') +
+      q('Иванов — объясните пример 2 своими словами. [Ждать.] Дополнения?')
+    );
+    c += doB('Практическое задание ('+b3+' мин)',
+      q('Задание по теме «'+t+'»: [написать на доске]. Выполнить за '+b3+' мин.') +
+      ul(['Обход студентов', 'Разбор результатов'])
+    );
+    c += crit(['Логика изложения — до 5 б.', 'Наглядность — до 4 б.', 'Вовлечённость — до 3 б.']);
+  }
+  return c;
+}
+
+/* ─── build THEORY scenario ─── */
+function buildTheory(item) {
+  var dur = item.duration || 45;
+  var mainMin = Math.max(15, dur - 20);
+  var icons = {prog:'💻', asup:'⚙️', math:'📐', other:'📘'};
+  var icon = icons[stype(item.subject_title)] || '📘';
+  var h = metaBar(icon, item.subject_title+' — 3РЭУ-2', dur+' мин', 'Макс. 57 б.');
+  h += timBar(item.title, [
+    ['Блок 1. Подготовительный этап','до звонка'],
+    ['Блок 2. Организационный этап','3 мин'],
+    ['Блок 3. Мотивация и актуализация','7 мин'],
+    ['Блок 4. Основной этап',mainMin+' мин'],
+    ['Блок 5. Результативность занятия','7 мин']
+  ]);
+  h += stg(1,'Блок 1. Подготовительный этап','до звонка',
+    doB('Готовность аудитории', ul([
+      'Рабочее пространство организовано: столы, доска, экран — доступны для взаимодействия',
+      'На экране: тема «'+esc(item.title)+'» — '+esc(item.module_title||item.subject_title),
+      'На столах: раздаточный материал по теме (А5) при наличии',
+    ])) +
+    doB('Готовность технических средств', ul([
+      'Панель МЭШ → урок «'+esc(item.title)+'» → убедиться, что слайды загружаются',
+      'ПК включены, настроены до начала занятия',
+      item.has_code ? 'На демо-ПК открыт Python IDLE + браузер' : 'Маркеры готовы, чистая область доски',
+      'Раздаточный материал подготовлен заранее',
+    ])) +
+    crit(['Готовность аудитории — до 1 б.','Готовность ТС — до 2 б.'])
+  );
+  h += stg(2,'Блок 2. Организационный этап','3 мин',
+    say('Приветствие и фиксация присутствующих',
+      q('Добрый день! Прошу занять места.') +
+      q('[Перекличка — быстро, чётко.] Отмечаю в журнале МЭШ.')
+    ) + say('Начало занятия и тема',
+      q('Тема: "'+item.title+'". Запишите в тетрадь число и тему.') +
+      q('Тема соответствует КТП — раздел «'+esc(item.module_title||item.subject_title)+'».')
+    ) + crit(['Приветствие и фиксация — 1 б.','Своевременность начала — до 2 б.','Тема по КТП — 1 б.'])
+  );
+  h += stg(3,'Блок 3. Мотивация и актуализация','7 мин', motivation(item));
+  h += stg(4,'Блок 4. Основной этап',mainMin+' мин', mainStg(item, mainMin));
+  h += stg(5,'Блок 5. Результативность занятия','7 мин',
+    say('Контрольные вопросы — критериальное оценивание (3 мин)',
+      q('Иванов — объясните суть «'+item.title+'» своими словами. [Ждать 5 сек.] Правильно.') +
+      q('Петрова — приведите пример применения «'+item.title+'» в вашей специальности. [Ждать.] Отлично.') +
+      q('Сидоров — в чём основная сложность / особенность этой темы? [Принять.] Верно подмечено.')
+    ) + say('Подведение итогов (2 мин)',
+      q('Сегодня разобрали: «'+item.title+'». Ключевые понятия — [перечислить 2–3]. Связь со специальностью — [1 предложение].') +
+      q('Домашнее задание: AlgorithmMaster → теория «'+item.title+'» → прочитать и пройти тест. Срок — до следующего занятия.')
+    ) + doB('Выставление отметок и рефлексия (2 мин)',
+      q('Выставляю оценки за работу на уроке: [назвать активных студентов, кратко обосновать]. Вношу в МЭШ.') +
+      q('Рефлексия: поднимите руку — кто понял тему. Кто затруднился — запишите вопрос, разберём.')
+    ) + crit(['Критериальное оценивание — до 2 б.','Выставление отметок + обратная связь — до 2 б.'])
+  );
+  return h;
+}
+
+/* ─── build PRACTICAL scenario ─── */
+function buildPractical(item) {
+  var st = stype(item.subject_title);
+  if (st === 'prog') return buildPracticalProg(item);
+  if (st === 'asup') return buildPracticalAsup(item);
+  return buildPracticalGeneric(item);
+}
+
+/* ── ОАИП / Программирование — без отчёта, код в AlgorithmMaster ── */
+function buildPracticalProg(item) {
+  var score = item.max_score || 100;
+  var title = item.title;
+  var desc  = item.description || '';
+  var h = metaBar('💻', item.subject_title+' — ЛПЗ (ОАИП)', '90 мин', 'Макс. 57 б.');
+  h += timBar(title, [
+    ['Блок 1. Подготовительный этап','до звонка'],
+    ['Блок 2. Организационный этап','5 мин'],
+    ['Блок 3. Мотивация и разбор задачи','10 мин'],
+    ['Блок 4. Основной этап — алгоритм + код + отладка','55 мин'],
+    ['Блок 5. Результативность занятия','15 мин (+ ДЗ)']
+  ]);
+
+  h += stg(1,'Блок 1. Подготовительный этап','до звонка',
+    doB('Готовность рабочих мест', ul([
+      'Рабочие места организованы с учётом требований эргономики',
+      'Санитарные и противопожарные требования соблюдены',
+      'Все ПК исправны, сеть работает — проверить до прихода студентов',
+    ])) +
+    doB('Готовность AlgorithmMaster', ul([
+      'AlgorithmMaster → Практические работы → «'+esc(title)+'» — открыто, статус «доступна»',
+      'Убедиться, что задание видно всем студентам (не дедлайн, не скрыто)',
+      'Python IDLE открыт на демо-ПК для показа примеров',
+      'На доске: тема «'+esc(title)+'» + схема ВВОД → ОБРАБОТКА → ВЫВОД',
+    ])) +
+    crit(['Готовность рабочих мест — до 1 б.','Готовность AlgorithmMaster и демо-ПК — до 2 б.'])
+  );
+
+  h += stg(2,'Блок 2. Организационный этап','5 мин',
+    tip('Два варианта начала', ul([
+      '<strong>ЛПЗ отдельной парой</strong> — приветствие, перекличка в журнале МЭШ, тема',
+      '<strong>ЛПЗ сразу после теории</strong> — без приветствия и переклички, сразу: «Закрепляем — открываем AlgorithmMaster»',
+    ])) +
+    say('Приветствие и фиксация (если отдельная пара)',
+      q('Добрый день. [Перекличка — быстро.] Тема: «'+title+'». AlgorithmMaster открыть, убедиться что задание видно.') +
+      q('У кого не открывается — скажите сразу, разберём.')
+    ) + doB('Инструктаж по ТБ на рабочем месте', ul([
+      'Не трогать провода и разъёмы — при неисправности сообщить немедленно',
+      'Не перезагружать ПК самостоятельно',
+      'Пищу и напитки убрать от клавиатуры',
+      'Сохранять код каждые 10–15 мин — Ctrl+S или кнопка «Сохранить» в редакторе AM',
+      'Контроль понимания ТБ: [задать 1 вопрос — например «Что делать при возгорании ПК?»]',
+    ])) +
+    crit(['Приветствие и фиксация — 1 б.','Инструктаж ТБ (детально + контроль понимания) — до 4 б.','Своевременность начала — до 2 б.'])
+  );
+
+  h += stg(3,'Блок 3. Мотивация и разбор задачи','10 мин',
+    say('Мотивация — 2 мин',
+      q('Задание «'+title+'» — это реальная задача алгоритмики. Именно такие задачи решают на собеседованиях в IT-компании. Уметь написать корректный код по условию — базовый навык разработчика.') +
+      q('Отчёт здесь не нужен. Результат — принятое решение в AlgorithmMaster с зелёной отметкой.')
+    ) + say('Разбор условия вместе — 5 мин',
+      (desc.length > 0
+        ? qr('«'+esc(desc.substring(0,400))+(desc.length>400?'…':'')+'»')
+        : q('Открываем «'+title+'» в AlgorithmMaster. Читаем условие вслух. [Прочитать медленно.]'))
+      + q('Что программа ПОЛУЧАЕТ на вход? [Пауза. Принять ответ.] Записываем на доску.') +
+      q('Что программа ВЫВОДИТ? [Принять.] Записываем формат вывода — он должен совпасть точно.') +
+      q('Иванов — какой тип данных у входных данных: int или str? Почему важно привести к int? [Ждать.]')
+    ) + say('Постановка цели — 3 мин',
+      q('Цель: написать рабочий Python-код, который проходит все тесты в AlgorithmMaster.') +
+      q('Тест-система проверяет автоматически. Неправильный формат вывода — тест не пройден, даже если логика верна. Внимание к формату.')
+    ) + crit(['Мотивация — до 4 б.','Разбор условия совместно — до 3 б.','Постановка цели — до 2 б.'])
+  );
+
+  h += stg(4,'Блок 4. Основной этап — алгоритм + код + отладка','55 мин',
+    doB('Фаза 1. Алгоритм на бумаге — 10 мин (ОБЯЗАТЕЛЬНО до кода)', ul([
+      'Дать студентам 5 мин: записать шаги решения в тетрадь словами или блок-схемой',
+      'Проверить у 2–3 студентов — алгоритм должен быть ДО открытия редактора',
+      'Петрова — зачитайте ваш алгоритм. [Скорректировать если нужно.] Переходим к коду.',
+      'Кто начинает писать код без алгоритма — остановить: «Сначала шаги на бумаге»',
+    ])) +
+    doB('Фаза 2. Написание кода в AlgorithmMaster — 25 мин', ul([
+      'Открыть редактор кода в задании «'+esc(title)+'»',
+      'Первые строки — вместе у доски на демо-ПК: ввод данных (input + int/float при необходимости)',
+      'Далее студенты пишут самостоятельно по своему алгоритму',
+      'Обход каждые 8–10 мин: смотреть на экраны, фиксировать у кого пусто',
+      'Не подсказывать код напрямую — задавать вопросы: «Что делает эта строка?», «Что должно быть следующим шагом?»',
+      'Кто застрял — попросить вернуться к алгоритму на бумаге и найти пропущенный шаг',
+    ])) +
+    doB('Фаза 3. Запуск тестов и отладка — 20 мин', ul([
+      'Кнопка «Проверить» / «Отправить» — запустить тесты в AlgorithmMaster',
+      'Тест не прошёл — смотрим: что получила программа, что ожидалось. Разница в 1 символ важна',
+      'Иванов — прочитайте сообщение об ошибке вслух. Что оно означает? [Ждать.]',
+    ])) +
+    tip('Типичные ошибки и как разбирать', ul([
+      '<strong>NameError</strong>: переменная не определена — искать опечатку в имени',
+      '<strong>TypeError</strong>: операция над несовместимыми типами — проверить int(input())',
+      '<strong>IndentationError</strong>: неверные отступы — показать, что в Python отступы = структура',
+      '<strong>Неверный вывод (WA)</strong>: логика правильная, но формат не совпал — сравнить с примером посимвольно',
+      '<strong>Бесконечный цикл</strong>: условие выхода из while не достигается — разобрать у доски',
+      '<strong>Off-by-one</strong>: range(n) vs range(1,n+1) — типичная ошибка при счёте',
+    ])) +
+    crit(['Алгоритм до кода — до 4 б.','Организация сам. работы — до 4 б.','Наблюдение и помощь при отладке — до 4 б.','Использование МЭШ / AM — до 2 б.'])
+  );
+
+  h += stg(5,'Блок 5. Результативность занятия','15 мин',
+    say('Разбор решений — выборочно 2–3 студента',
+      q('Иванов — покажи код на экране. Объясни каждую строку — зачем она и что делает.') +
+      q('Петрова — у тебя тест не прошёл. Читаем ошибку вместе. Где в алгоритме пропущен шаг? [Ждать, дать найти самостоятельно.]') +
+      q('Сидоров — твоё решение принято. Можно ли написать короче / иначе? Покажи вариант.')
+    ) + say('Разбор самой частой ошибки группы',
+      q('Обход показал: [назвать типичную ошибку, которую видели у большинства]. Разберём у доски — почему это ошибка и как правильно.') +
+      q('Запишите в тетрадь: ошибка — [название], причина — [объяснение], правильно — [пример].')
+    ) + say('Критериальное оценивание и итог',
+      q('Кто получил зелёную отметку в AlgorithmMaster — работа зачтена. Выставляю в МЭШ.') +
+      q('Кто не успел — ДЗ: доработать и сдать до следующего ЛПЗ. Код сохранён в AM — продолжайте с того места.')
+    ) + doB('Контроль завершения работы', ul([
+      'Убедиться, что студенты сохранили код в AM перед закрытием',
+      'Порядок на рабочих местах — стулья задвинуть, ПК не выключать',
+    ])) +
+    crit(['Разбор решений — до 4 б.','Разбор ошибок группы — до 2 б.','Критериальное оценивание — до 2 б.'])
+  );
+  return h;
+}
+
+/* ── МДК.03.02 / АСУТП — с отчётом ── */
+function buildPracticalAsup(item) {
+  var score = item.max_score || 100;
+  var title = item.title;
+  var desc  = item.description || '';
+  var h = metaBar('🔬', item.subject_title+' — ЛПЗ (АСУТП)', '90 мин', 'Макс. 57 б.');
+  h += timBar(title, [
+    ['Блок 1. Подготовительный этап','до звонка'],
+    ['Блок 2. Организационный этап','5 мин'],
+    ['Блок 3. Мотивация и актуализация','5 мин'],
+    ['Блок 4. Основной этап','55 мин'],
+    ['Блок 5. Результативность занятия','15 мин']
+  ]);
+  h += stg(1,'Блок 1. Подготовительный этап','до звонка',
+    doB('Готовность рабочих мест', ul([
+      'Рабочие места организованы с учётом требований эргономики',
+      'Санитарные и противопожарные требования соблюдены',
+      'Оборудование (ПК) исправно, AlgorithmMaster открыт',
+    ])) +
+    doB('Готовность технических средств', ul([
+      'AlgorithmMaster → Практические работы → «'+esc(title)+'» — открыто, проверено',
+      'Шаблон отчёта/бланк подготовлен при необходимости',
+      'ПИД-симулятор открыт на демо-ПК (если тема связана с регулированием)',
+    ])) +
+    crit(['Готовность рабочих мест — до 1 б.','Готовность ТС и оборудования — до 1 б.'])
+  );
+  h += stg(2,'Блок 2. Организационный этап','5 мин',
+    tip('Два варианта начала', ul([
+      '<strong>ЛПЗ отдельной парой</strong> — приветствие, перекличка в журнале МЭШ, тема',
+      '<strong>ЛПЗ сразу после теории</strong> — без приветствия и переклички, сразу переход: «Закрепляем на практике»',
+    ])) +
+    say('Приветствие и фиксация (если отдельная пара)',
+      q('Добрый день. [Перекличка — быстро, чётко.] Тема: «'+title+'». Записываем.') +
+      q('Убедитесь: компьютер работает, AlgorithmMaster открылся. Проблемы — скажите сразу.')
+    ) + doB('Инструктаж на рабочем месте (ТБ)', ul([
+      'Не трогать провода и разъёмы — при неисправности сообщить',
+      'Не перезагружать ПК самостоятельно',
+      'Сохранять отчёт каждые 15 мин — Ctrl+S',
+      'Контроль понимания: [задать 1–2 вопроса по ТБ]',
+    ])) +
+    crit(['Приветствие и фиксация — 1 б.','Инструктаж ТБ — до 4 б.','Своевременность начала — до 2 б.'])
+  );
+  h += stg(3,'Блок 3. Мотивация и актуализация','5 мин',
+    say('Мотивация — связь с производством',
+      q('Практическая работа «'+title+'» — задание из реальной практики АСУТП. Такие задачи выполняют инженеры на предприятиях ежедневно.') +
+      q('Результат работы — отчёт, загруженный в AlgorithmMaster. Система проверит его автоматически.')
+    ) + say('Постановка цели и критерии',
+      q('Цель: выполнить задание «'+title+'» и оформить отчёт согласно требованиям.') +
+      q('Требования к отчёту: титульный лист, цель работы, ход выполнения, результаты, вывод. Структуру — сейчас покажу.')
+    ) + tip('Критерии оценки отчёта', ul([
+      'Структура и оформление — до '+Math.round(score*0.2)+' б.',
+      'Правильность выполнения задания — до '+Math.round(score*0.5)+' б.',
+      'Вывод по работе (содержательный) — до '+Math.round(score*0.2)+' б.',
+      'Своевременная сдача — до '+Math.round(score*0.1)+' б.',
+    ])) +
+    crit(['Мотивация + связь с профессией — до 4 б.','Постановка цели и задач — до 2 б.'])
+  );
+  var descBlock = desc.length > 0
+    ? say('Описание задания из AlgorithmMaster', qr('«'+esc(desc.substring(0,400))+(desc.length>400?'…':'')+'»'))
+    : say('Выдача задания', q('Откройте описание работы «'+title+'» в AlgorithmMaster. Читаем вместе — [прочитать вслух ключевые требования].'));
+  h += stg(4,'Блок 4. Основной этап','55 мин',
+    descBlock +
+    doB('Выдача задания — тайминг (5 мин)', ul([
+      'Задание выдано, критерии оценки отчёта озвучены',
+      'Введён тайминг: «Выполнение — 40 мин. Оформление отчёта — 15 мин. За 10 мин предупрежу.»',
+      'Убедиться, что каждый студент понял задание «'+esc(title)+'»',
+    ])) +
+    doB('Организация работы (40 мин)', ul([
+      'Студенты распределены по рабочим местам',
+      'Каждые 10–12 мин — обход по рядам, фиксация прогресса',
+      'Не давать готовый ответ — задавать наводящие вопросы',
+      'При затруднении с симулятором — показать настройку параметра вместе',
+      'Фиксировать: кто закончил практическую часть, кто начал оформление',
+    ])) +
+    doB('Оформление отчёта (15 мин)', ul([
+      'Напомнить: структура отчёта — титул, цель, ход, результаты, вывод',
+      'Вывод — не менее 3 предложений: что сделали, что получили, как результат связан с теорией',
+      'Загрузить готовый отчёт в AlgorithmMaster → «Отправить решение»',
+    ])) +
+    tip('Типичные затруднения', ul([
+      'Не понимают задание — перечитать требования вместе, выделить ключевые слова',
+      'Симулятор не реагирует — проверить браузер, попробовать обновить страницу',
+      'Нет вывода в отчёте — задать вопрос: «Что вы узнали из этой работы?»',
+      'Попытка скопировать у соседа — пересадить, дать уточняющие вопросы по своей работе',
+    ])) +
+    crit(['Выдача задания — до 4 б.','Организация сам. работы — до 4 б.','Наблюдение и помощь — до 4 б.','Использование МЭШ — до 2 б.'])
+  );
+  h += stg(5,'Блок 5. Результативность занятия','15 мин',
+    say('Защита (выборочно 2–3 студента)',
+      q('Иванов — покажи результат «'+title+'». Какой вывод сделал и почему?') +
+      q('Петрова — что было самым сложным? Как решила?') +
+      q('Сидоров — если параметры изменятся — как изменится результат?')
+    ) + say('Критериальное оценивание и итог',
+      q('Работы, загруженные в AlgorithmMaster — зачтены. Незаконченные — ДЗ, срок до следующего ЛПЗ.') +
+      q('Оценки выставляю по критериям: [озвучить баллы]. Вношу в МЭШ.')
+    ) + doB('Контроль завершения', ul([
+      'Убедиться, что студенты сохранили и отправили отчёт в AM',
+      'Порядок на рабочих местах соблюдён',
+    ])) +
+    crit(['Качество работ — до 2 б.','Контроль ресурсов — до 2 б.','Критериальное оценивание — до 2 б.'])
+  );
+  return h;
+}
+
+/* ── Прочие предметы — общий шаблон ── */
+function buildPracticalGeneric(item) {
+  var score = item.max_score || 100;
+  var title = item.title;
+  var desc  = item.description || '';
+  var h = metaBar('🔬', item.subject_title, '90 мин', 'Макс. 57 б.');
+  h += timBar(title, [
+    ['Блок 1. Подготовительный этап','до звонка'],
+    ['Блок 2. Организационный этап','5 мин'],
+    ['Блок 3. Мотивация и актуализация','5 мин'],
+    ['Блок 4. Основной этап','65 мин'],
+    ['Блок 5. Результативность занятия','15 мин']
+  ]);
+  h += stg(1,'Блок 1. Подготовительный этап','до звонка',
+    doB('Готовность рабочих мест', ul([
+      'Рабочие места организованы с учётом требований эргономики',
+      'Санитарные и противопожарные требования соблюдены',
+      'Оборудование (ПК) соответствует теме — исправно и работоспособно',
+    ])) +
+    doB('Готовность технических средств', ul([
+      'AlgorithmMaster → Практические работы → «'+esc(title)+'» — открыто, проверено',
+      'Задание доступно для студентов',
+    ])) +
+    crit(['Готовность рабочих мест — до 1 б.','Готовность ТС и оборудования — до 1 б.'])
+  );
+  h += stg(2,'Блок 2. Организационный этап','5 мин',
+    say('Приветствие и фиксация',
+      q('Добрый день. [Перекличка.] Тема: «'+title+'». Записываем.') +
+      q('Убедитесь: компьютер работает, AlgorithmMaster открылся.')
+    ) + doB('Инструктаж по ТБ', ul([
+      'Не трогать провода — при неисправности сообщить',
+      'Не перезагружать ПК самостоятельно',
+      'Контроль понимания: [1–2 вопроса по ТБ]',
+    ])) +
+    crit(['Приветствие и фиксация — 1 б.','Инструктаж ТБ — до 4 б.','Своевременность начала — до 2 б.'])
+  );
+  h += stg(3,'Блок 3. Мотивация и актуализация','5 мин',
+    say('Мотивация — 2 мин',
+      qr('«'+esc(title.replace(/^ПР\s*№\d+\.\s*/,''))+' — это не учебное упражнение. Это конкретный навык, который либо есть, либо его нет. На производстве и в разработке именно по таким задачам оценивают уровень специалиста.»') +
+      q('Если кто-то уже встречал подобное — в проекте, на практике, дома — скажите коротко. [Выслушать 1–2 человека без оценки.] Хорошо. Остальные встретят это на первом месте работы.')
+    ) + say('Актуализация — 2 мин',
+      q('Без лишних вопросов — что из предыдущих тем потребуется здесь? Назовите конкретно. [Принять 2–3 ответа, зафиксировать на доске коротко.] Это наш инструментарий на сегодня.') +
+      q('Задание формулирую один раз, полностью. Потом — вопросы по условию, не по решению. [Сделать паузу.]')
+    ) + say('Цель — 1 мин',
+      qr('«Цель: выполнить задание самостоятельно, сдать в систему, получить отметку. Вопрос не «успею ли» — а «что делаю, если застрял». Алгоритм: читаю условие → разбиваю на шаги → пишу → проверяю → сдаю. Начинаем.»')
+    ) + crit(['Мотивация — до 4 б.','Постановка цели — до 2 б.'])
+  );
+  var descBlock = desc.length > 0
+    ? say('Задание', '<div class="task-html">'+desc+'</div>' + q('Читаем задание вместе вслух. Кто не понял условие — поднять руку.'))
+    : say('Выдача задания', q('Открываем «'+title+'» в AlgorithmMaster. Читаем вместе.'));
+  h += stg(4,'Блок 4. Основной этап','65 мин',
+    descBlock +
+    doB('Организация работы', ul([
+      'Тайминг: «На выполнение — 60 мин. За 10 мин предупрежу.»',
+      'Каждые 15 мин — обход по рядам',
+      'Не давать готовый ответ — наводящие вопросы',
+      'Нет прогресса за 20 мин — разобрать первый шаг у доски',
+    ])) +
+    tip('Типичные затруднения', ul([
+      'Неправильное понимание условия — перечитать вместе',
+      'Технические проблемы (ПК/сеть) — решить быстро',
+      'Попытка списывания — пересадить',
+    ])) +
+    crit(['Выдача задания — до 4 б.','Организация работы — до 4 б.','Наблюдение и помощь — до 4 б.'])
+  );
+  h += stg(5,'Блок 5. Результативность занятия','15 мин',
+    say('Защита (2–3 студента)',
+      q('Иванов — покажи результат. Объясни подход.') +
+      q('Петрова — что было сложнее всего? Как решила?') +
+      q('Сидоров — если условие изменится — что изменишь в решении?')
+    ) + say('Итог',
+      q('Зачтено — кто отправил в AM. Незаконченные — ДЗ до следующего ЛПЗ.') +
+      q('Оценки выставляю. Вношу в МЭШ.')
+    ) + crit(['Качество работ — до 2 б.','Критериальное оценивание — до 2 б.'])
+  );
+  return h;
+}
+
+/* ─── build OUP scenario ─── */
+function buildOup(item) {
+  var dur = item.duration || 45;
+  var mainMin = Math.max(15, dur - 20);
+  var h = metaBar('📚', item.subject_title+' (ОУП) — 3РЭУ-2', dur+' мин', 'Макс. 57 б.');
+  h += timBar(item.title, [
+    ['Блок 1. Подготовительный этап','до звонка'],
+    ['Блок 2. Организационный этап','3 мин'],
+    ['Блок 3. Мотивация и актуализация','7 мин'],
+    ['Блок 4. Основной этап',mainMin+' мин'],
+    ['Блок 5. Результативность занятия','5 мин']
+  ]);
+  h += stg(1,'Блок 1. Подготовительный этап','до звонка',
+    doB('Готовность аудитории', ul([
+      'Рабочее пространство организовано: обеспечивает эффективность взаимодействия',
+      'На доске: тема «'+esc(item.title)+'» и план занятия (4 пункта)',
+      'Карточки с заданиями разложены заранее, маркер и чистая область доски готовы',
+    ])) +
+    doB('Готовность технических средств и раздаточного материала', ul([
+      'Панель МЭШ настроена, ПК включены до начала занятия',
+      'Раздаточный материал подготовлен заранее',
+      'Учебник/пособие по теме «'+esc(item.title)+'» открыт на нужной странице',
+    ])) +
+    crit(['Готовность аудитории — до 1 б.','Готовность ТС и раздаточных материалов — до 2 б.'])
+  );
+  h += stg(2,'Блок 2. Организационный этап','3 мин',
+    say('Приветствие и фиксация присутствующих',
+      q('Добрый день. [Перекличка — быстро, чётко.] Список зафиксирован в журнале МЭШ.') +
+      q('Тема: "'+item.title+'". Достаньте тетради, учебник. Записываем число и тему.')
+    ) + say('Соответствие КТП и своевременность',
+      q('Кто не записал ДЗ с прошлого занятия — сделайте сейчас. Тема соответствует КТП.')
+    ) + crit(['Приветствие и фиксация — 1 б.','Своевременность начала — до 2 б.','Тема по КТП — 1 б.'])
+  );
+  h += stg(3,'Блок 3. Мотивация и актуализация','7 мин',
+    say('Мотивация (2 мин)',
+      q('Тема «'+item.title+'» — прямое продолжение раздела «'+(item.module_title||item.subject_title)+'». Определим место занятия в программе.') +
+      q('Как тема «'+item.title+'» применяется в вашей специальности? [Принять 1–2 ответа.] Живой диалог — кто хочет добавить?')
+    ) + say('Постановка цели (1 мин)',
+      q('Цель: знать «'+item.title+'» и применять к задачам. К концу занятия: 1) сформулировать определение; 2) решить задачи; 3) объяснить связь со специальностью.')
+    ) + say('Актуализация знаний (4 мин)',
+      q('Что изучали на прошлом занятии? [Опрос 2–3 студентов без подсказок.]') +
+      q('Иванов — что из прошлой темы понадобится сегодня? [Пауза. Принять ответ.] Верно.') +
+      q('Приём актуализации: [назвать приём — опрос / мини-тест / карточка / проблемный вопрос].')
+    ) + crit(['Мотивация — до 4 б.','Постановка цели — до 2 б.','Актуализация знаний — до 2 б.'])
+  );
+  h += stg(4,'Блок 4. Основной этап',mainMin+' мин',
+    say('Логика и структура изложения (10 мин)',
+      q('Ключевое определение — записываем. [Диктовать медленно.] «'+item.title+'» — это [суть].') +
+      q('На доске — схема / таблица / формула. Разбираем каждый элемент.') +
+      q('Связь с предыдущей темой: [объяснить]. Пример из учебника — страница [N].')
+    ) + say('Практические задания у доски (8 мин)',
+      q('Пример №1 — решаем вместе. [Записать на доске.] Кто скажет следующий шаг? [Ждать.]') +
+      q('Пример №2 — студент у доски (Петрова). Остальные решают в тетради. Проверяем вместе.') +
+      q('Задания: базовый уровень + повышенный уровень для тех, кто быстрее справился.')
+    ) + doB('Самостоятельная работа — карточки (7 мин)', ul([
+      'Материалы МЭШ: [использовать доступный сценарий / загрузить собственные материалы]',
+      'Карточка: 4–5 задач по «'+esc(item.title)+'» — базовые и повышенные',
+      'Дать время на решение, затем проверка у соседа по эталону на доске',
+      'Поднять руку — у кого всё правильно? Разобрать самую частую ошибку',
+    ])) +
+    crit(['Логика и структура — до 2 б.','Практические задания (дифференциация) — до 5 б.','МЭШ материалы — до 3 б.','Педагогические технологии — до 6 б.','Связь с профессией — до 2 б.'])
+  );
+  h += stg(5,'Блок 5. Результативность занятия','5 мин',
+    say('Критериальное оценивание и итог',
+      q('Сегодня: «'+item.title+'». Ключевые понятия: [перечислить 2–3]. Связь со специальностью: [1 пример].') +
+      q('Оценки: [озвучить критерии — базовый уровень / повышенный уровень]. Выставляю в МЭШ.')
+    ) + say('ДЗ и рефлексия',
+      q('ДЗ: задачник, с. [N], задачи [N–N]. Срок — следующее занятие. Записываем.') +
+      q('Рефлексия: поднимите руку — кто уверен в теме? Кто сомневается — запишите вопрос.')
+    ) + crit(['Критериальное оценивание — до 2 б.','Выставление отметок + обратная связь — до 2 б.'])
+  );
+  return h;
+}
+
+/* ─── build ONLINE scenario ─── */
+function buildOnline(item) {
+  var dur = item.duration || 45;
+  var mainMin = Math.max(15, dur - 25);
+  var h = metaBar('💻', item.subject_title+' (ВКС) — 3РЭУ-2', dur+' мин', 'Макс. 57 б.');
+  h += timBar(item.title, [
+    ['Блок 1. Подготовительный этап','за 10 мин до'],
+    ['Блок 2. Организационный этап','5 мин'],
+    ['Блок 3. Мотивация и актуализация','5 мин'],
+    ['Блок 4. Основной этап',mainMin+' мин'],
+    ['Блок 5. Результативность занятия','5 мин']
+  ]);
+  h += stg(1,'Блок 1. Подготовительный этап','за 10 мин до',
+    doB('Готовность среды ВКС — полная готовность до входа студентов', ul([
+      'Открыть ВКС-комнату, проверить ссылку на вход',
+      'Панель МЭШ открыта, слайды по теме «'+esc(item.title)+'» загружены',
+      'Фон, звук, камера, освещение — проверены',
+      'Стабильность соединения — убедиться до начала занятия',
+      'Включить демонстрацию экрана заранее',
+      'AlgorithmMaster открыт в фоне',
+    ])) +
+    crit(['Готовность среды ВКС — до 2 б.'])
+  );
+  h += stg(2,'Блок 2. Организационный этап','5 мин',
+    say('Приветствие и фиксация присутствующих',
+      q('Добрый день! Прошу включить камеры. [Перекличка — отмечаем в чате «+» кто ответил.] Список зафиксирован в журнале МЭШ.') +
+      q('Тема: "'+item.title+'". Слайды — у вас на экране. Тема соответствует КТП.')
+    ) + crit(['Приветствие и фиксация — 1 б.','Своевременность начала — до 2 б.','Тема по КТП — 1 б.'])
+  );
+  h += stg(3,'Блок 3. Мотивация и актуализация','5 мин',
+    say('Мотивация — связь с будущей профессией (2 мин)',
+      q('Тема «'+item.title+'» входит в программу раздела «'+(item.module_title||item.subject_title)+'». Определяем место занятия.') +
+      q('Пример из профессионального опыта: [привести конкретный производственный пример по теме]. Вовлекаем в обсуждение.')
+    ) + say('Постановка цели (1 мин)',
+      q('Цель занятия: «'+item.title+'». Цели — на слайде 1. Запишите в тетрадь.')
+    ) + say('Актуализация знаний (2 мин)',
+      q('Иванов — напишите в чат: что изучали на прошлом занятии? [Пауза 15 сек.] Хорошо.') +
+      q('Приём актуализации: [опрос в чате / мини-опрос / проблемный вопрос]. Организовать обратную связь.')
+    ) + crit(['Мотивация + связь с профессией — до 4 б.','Постановка цели — до 2 б.','Актуализация знаний — до 2 б.'])
+  );
+  h += stg(4,'Блок 4. Основной этап',mainMin+' мин',
+    doB('Использование функционала ВКС', ul([
+      'Корректная демонстрация экрана, читаемый масштаб презентации',
+      'Использование чата, интерактивной доски, опросов, функции «поднятая рука»',
+      'Доступность материалов: своевременная отправка ссылок в чат, файлы доступны для скачивания',
+    ])) +
+    tip('ВКС-специфика', ul([
+      'Говорить медленнее, чем очно — задержка до 1 сек.',
+      'Каждые 5–7 мин — вопрос в чат для удержания внимания',
+      'Сложный блок — просить поднять руку, кто понял',
+      'Запись — только с разрешения студентов и руководства',
+    ])) +
+    say('Структура и изложение',
+      q('Смотрим слайд 2 — тема «'+item.title+'». Разбираем: 1) определение; 2) пример; 3) применение.') +
+      q('Петрова — напишите в чат: что такое [ключевой термин по теме]? [Пауза 20 сек.] Читаю ответ — [прокомментировать].') +
+      q('Практические задания: базовый уровень + повышенный. Инструкция чёткая. Открываем AlgorithmMaster → задание к теме «'+item.title+'».')
+    ) + doB('Организация совместной работы', ul([
+      'Организована совместная работа: анализ, выполнение заданий, решение ситуационных задач',
+      'Интерактивный диалог через чат / онлайн-доску / опросы — высокая культура общения',
+      'Материалы МЭШ: [использовать сценарий / загрузить собственные материалы в МЭШ]',
+      'Мониторинг AlgorithmMaster — панель результатов открыта',
+    ])) +
+    crit(['Функционал ВКС — до 2 б.','Структура и мультимедийность — до 2 б.','Доступность материалов — 1 б.','Практические задания — до 5 б.','МЭШ материалы — до 3 б.','Интерактивный диалог — до 6 б.','Совместная работа — до 4 б.'])
+  );
+  h += stg(5,'Блок 5. Результативность занятия','5 мин',
+    say('Критериальное оценивание и итог',
+      q('Что разобрали: «'+item.title+'». 3 ключевых тезиса — [назвать].') +
+      q('Оценки: [озвучить критерии]. Выставляю в МЭШ. ДЗ: AlgorithmMaster → теория. Срок — [дата].')
+    ) + say('Рефлексия',
+      q('Напишите в чат 1 слово — насколько понятна тема. [Прочитать несколько ответов.]')
+    ) + doB('После занятия', ul([
+      'Закрыть ВКС-комнату',
+      'Отметить посещаемость в МЭШ (по журналу чата)',
+      'Выставить баллы в AlgorithmMaster',
+    ])) +
+    crit(['Критериальное оценивание — до 2 б.','Выставление отметок + обратная связь — до 2 б.'])
+  );
+  return h;
+}
+
+/* ─── tab init ─── */
+function initTab(tabId, type) {
+  var filterType = (type === 'oup' || type === 'online') ? 'theory' : type;
+  var items = ITEMS.filter(function(i){
+    if (i.type !== filterType) return false;
+    if (type === 'oup') { var st = stype(i.subject_title); return st !== 'prog' && st !== 'asup'; }
+    return true;
+  });
+
+  var lsContent = document.getElementById(tabId+'-ls-content');
+  if (!items.length) {
+    lsContent.innerHTML = '<p class="ls-empty">Нет данных в базе</p>';
+    return;
+  }
+
+  // group by subject
+  var subjects = {}, subOrder = [];
+  items.forEach(function(i){
+    if (!subjects[i.subject_id]) {
+      subjects[i.subject_id] = {title:i.subject_title, items:[]};
+      subOrder.push(i.subject_id);
+    }
+    subjects[i.subject_id].items.push(i);
+  });
+
+  // subject buttons
+  var subjRow = document.getElementById(tabId+'-subj-row');
+  subjRow.innerHTML = '';
+  subOrder.forEach(function(sid, idx){
+    var s = subjects[sid];
+    var btn = document.createElement('button');
+    btn.className = 'subj-btn'+(idx===0?' active':'');
+    btn.textContent = s.title;
+    btn.onclick = function(){
+      subjRow.querySelectorAll('.subj-btn').forEach(function(b){ b.classList.remove('active'); });
+      btn.classList.add('active');
+      renderList(tabId, type, s.items);
+    };
+    subjRow.appendChild(btn);
+  });
+
+  // render first subject
+  if (subOrder.length) renderList(tabId, type, subjects[subOrder[0]].items);
+}
+
+function renderList(tabId, type, items) {
+  var cont = document.getElementById(tabId+'-ls-content');
+  cont.innerHTML = '';
+
+  if (!items.length) {
+    cont.innerHTML = '<p class="ls-empty">Нет тем</p>';
+    return;
+  }
+
+  if (type === 'practical') {
+    // flat list
+    items.forEach(function(item, idx){
+      cont.appendChild(makeLsItem(tabId, type, item, idx+1));
+    });
+  } else {
+    // group by module
+    var mods = {}, modOrder = [];
+    items.forEach(function(i){
+      var mk = i.module_title || 'Общие темы';
+      if (!mods[mk]) { mods[mk]=[]; modOrder.push(mk); }
+      mods[mk].push(i);
+    });
+    var gidx = 0;
+    modOrder.forEach(function(mk){
+      if (modOrder.length > 1) {
+        var mh = document.createElement('div');
+        mh.className = 'ls-mod-hdr';
+        mh.textContent = mk;
+        cont.appendChild(mh);
+      }
+      mods[mk].forEach(function(item){
+        gidx++;
+        cont.appendChild(makeLsItem(tabId, type, item, gidx));
+      });
+    });
+  }
+
+  // auto-select first
+  var firstItem = items[0];
+  renderScenario(tabId, type, firstItem);
+  var firstEl = cont.querySelector('.ls-item');
+  if (firstEl) firstEl.classList.add('active');
+}
+
+function makeLsItem(tabId, type, item, num) {
+  var div = document.createElement('div');
+  div.className = 'ls-item';
+  div.innerHTML =
+    '<span class="ls-num">'+num+'</span>'+
+    '<div class="ls-info">'+
+      '<span class="ls-title">'+esc(item.title)+'</span>'+
+      '<span class="ls-dur">'+(item.duration||45)+' мин'+(item.max_score?' · '+item.max_score+' б.':'')+'</span>'+
+    '</div>';
+  div.onclick = function(){
+    document.getElementById(tabId+'-ls-content').querySelectorAll('.ls-item').forEach(function(el){ el.classList.remove('active'); });
+    div.classList.add('active');
+    renderScenario(tabId, type, item);
+  };
+  return div;
+}
+
+function renderScenario(tabId, type, item) {
+  var area = document.getElementById(tabId+'-scenario');
+  var html = '';
+  if      (type === 'theory')   html = buildTheory(item);
+  else if (type === 'practical') html = buildPractical(item);
+  else if (type === 'oup')       html = buildOup(item);
+  else if (type === 'online')    html = buildOnline(item);
+  area.innerHTML = html;
+}
+
+/* ─── bootstrap ─── */
+initTab('pd',     'theory');
+initTab('lpz',    'practical');
+initTab('oup',    'oup');
+initTab('online', 'online');
+</script>
+{% endblock %}
+{% endblock %}

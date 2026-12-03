@@ -1,0 +1,231 @@
+{% extends 'works/base.html' %}
+{% block title %}Чек-листы занятий{% endblock %}
+
+{% block extra_head %}
+<style>
+/* ── Страница ── */
+.cl-page { max-width: 1100px; }
+
+.cl-topbar {
+  display: flex; align-items: center; gap: 16px; margin-bottom: 32px; padding-bottom: 20px;
+  border-bottom: 2px solid #f1f5f9;
+}
+.cl-topbar-back {
+  width: 38px; height: 38px; border-radius: 10px; background: #f1f5f9; border: none;
+  display: grid; place-items: center; color: #64748b; text-decoration: none; font-size: 1rem;
+  transition: background .15s, color .15s;
+}
+.cl-topbar-back:hover { background: #e2e8f0; color: #1e293b; }
+.cl-topbar-title { flex: 1; }
+.cl-topbar-title h1 { font-size: 1.35rem; font-weight: 800; color: #0f172a; margin: 0 0 2px; }
+.cl-topbar-title p  { font-size: .83rem; color: #64748b; margin: 0; }
+
+/* ── Секция «новый» ── */
+.section-label {
+  font-size: .7rem; font-weight: 800; text-transform: uppercase; letter-spacing: .1em;
+  color: #94a3b8; margin-bottom: 14px;
+}
+
+.type-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px; margin-bottom: 40px;
+}
+.type-card {
+  display: flex; flex-direction: column; gap: 14px;
+  padding: 20px 18px; border-radius: 14px;
+  border: 1.5px solid #e2e8f0; background: #fff;
+  text-decoration: none; color: inherit;
+  transition: border-color .18s, box-shadow .18s, transform .12s;
+}
+.type-card:hover {
+  border-color: #6366f1; box-shadow: 0 8px 28px rgba(99,102,241,.12);
+  transform: translateY(-3px); color: inherit;
+}
+.type-icon {
+  width: 44px; height: 44px; border-radius: 12px;
+  display: grid; place-items: center; font-size: 1.15rem;
+}
+.ti-pd   { background: #eef2ff; color: #4f46e5; }
+.ti-lpz  { background: #ecfdf5; color: #059669; }
+.ti-oup  { background: #fff7ed; color: #ea580c; }
+.ti-up   { background: #fefce8; color: #ca8a04; }
+.ti-att  { background: #fef2f2; color: #dc2626; }
+.ti-onl  { background: #f0f9ff; color: #0284c7; }
+
+.type-card-footer { margin-top: auto; }
+.type-name { font-weight: 700; font-size: .92rem; line-height: 1.35; color: #0f172a; margin-bottom: 4px; }
+.type-meta { font-size: .72rem; color: #94a3b8; font-weight: 500; }
+
+/* ── История ── */
+.hist-header {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
+}
+.hist-count {
+  font-size: .7rem; font-weight: 700; background: #eef2ff; color: #4f46e5;
+  padding: 2px 10px; border-radius: 20px;
+}
+
+.cl-card { background: #fff; border: 1.5px solid #e2e8f0; border-radius: 14px; overflow: hidden; }
+
+.cl-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.cl-table thead th {
+  background: #f8fafc; color: #94a3b8; font-size: .68rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .08em;
+  padding: 11px 16px; border-bottom: 1.5px solid #f1f5f9;
+}
+.cl-table tbody tr:hover { background: #fafaff; }
+.cl-table td { padding: 13px 16px; border-bottom: 1px solid #f8fafc; vertical-align: middle; font-size: .88rem; }
+.cl-table tbody tr:last-child td { border-bottom: none; }
+
+.type-pill {
+  display: inline-block; padding: 3px 10px; border-radius: 20px;
+  font-size: .7rem; font-weight: 700; white-space: nowrap;
+}
+.pill-pd   { background: #eef2ff; color: #4f46e5; }
+.pill-lpz  { background: #ecfdf5; color: #059669; }
+.pill-oup  { background: #fff7ed; color: #ea580c; }
+.pill-up   { background: #fefce8; color: #ca8a04; }
+.pill-att  { background: #fef2f2; color: #dc2626; }
+.pill-onl  { background: #f0f9ff; color: #0284c7; }
+
+.score-val { font-weight: 800; font-size: .95rem; color: #0f172a; }
+.score-max { font-weight: 400; color: #cbd5e1; font-size: .83rem; }
+
+.pct-pill {
+  display: inline-block; padding: 3px 10px; border-radius: 20px;
+  font-size: .75rem; font-weight: 700;
+}
+.pct-success { background: #ecfdf5; color: #059669; }
+.pct-info    { background: #f0f9ff; color: #0284c7; }
+.pct-warn    { background: #fefce8; color: #ca8a04; }
+.pct-danger  { background: #fef2f2; color: #dc2626; }
+
+.open-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 14px; border-radius: 8px; font-size: .78rem; font-weight: 600;
+  background: #f1f5f9; color: #475569; text-decoration: none; border: none;
+  transition: background .15s, color .15s;
+}
+.open-btn:hover { background: #e2e8f0; color: #0f172a; }
+
+.empty-state { text-align: center; padding: 60px 20px; color: #cbd5e1; }
+.empty-state i { font-size: 2.2rem; display: block; margin-bottom: 12px; }
+.empty-state p { font-size: .9rem; margin: 0; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-xl py-4 cl-page">
+
+  <!-- Топбар -->
+  <div class="cl-topbar">
+    <a href="{% url 'admin_panel' %}" class="cl-topbar-back"><i class="fas fa-arrow-left"></i></a>
+    <div class="cl-topbar-title">
+      <h1>Чек-листы занятий</h1>
+      <p>Самооценка и фиксация наблюдений по занятию</p>
+    </div>
+  </div>
+
+  <!-- Новый -->
+  <div class="section-label">Создать чек-лист</div>
+  <div class="type-grid">
+    {% for ctype, schema in checklist_types.items %}
+    <a href="{% url 'checklist_create' ctype %}" class="type-card">
+      <div class="type-icon
+        {% if ctype == 'pd' %}ti-pd
+        {% elif ctype == 'lpz' %}ti-lpz
+        {% elif ctype == 'oup' %}ti-oup
+        {% elif ctype == 'up_pp' %}ti-up
+        {% elif ctype == 'attestation' %}ti-att
+        {% elif ctype == 'online' %}ti-onl
+        {% endif %}">
+        {% if ctype == 'pd' %}<i class="fas fa-chalkboard-teacher"></i>
+        {% elif ctype == 'lpz' %}<i class="fas fa-flask"></i>
+        {% elif ctype == 'oup' %}<i class="fas fa-book"></i>
+        {% elif ctype == 'up_pp' %}<i class="fas fa-industry"></i>
+        {% elif ctype == 'attestation' %}<i class="fas fa-award"></i>
+        {% elif ctype == 'online' %}<i class="fas fa-video"></i>
+        {% endif %}
+      </div>
+      <div class="type-card-footer">
+        <div class="type-name">{{ schema.title }}</div>
+        <div class="type-meta">{{ schema.max_score }} б. · {{ schema.blocks|length }} блоков</div>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+
+  <!-- История -->
+  <div class="hist-header">
+    <div class="section-label" style="margin:0">История</div>
+    <span class="hist-count">{{ checklists.count }}</span>
+  </div>
+
+  <div class="cl-card">
+    {% if checklists %}
+    <div class="table-responsive">
+      <table class="cl-table">
+        <thead>
+          <tr>
+            <th>Дата</th>
+            <th>Тип</th>
+            <th>Дисциплина / Тема</th>
+            <th>Группа</th>
+            <th class="text-center">Балл</th>
+            <th class="text-center">%</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for cl in checklists %}
+          {% with grade=cl.get_grade pct=cl.get_percent %}
+          <tr>
+            <td style="white-space:nowrap;color:#64748b;font-weight:600;font-size:.82rem">{{ cl.lesson_date|date:"d.m.Y" }}</td>
+            <td>
+              <span class="type-pill
+                {% if cl.checklist_type == 'pd' %}pill-pd
+                {% elif cl.checklist_type == 'lpz' %}pill-lpz
+                {% elif cl.checklist_type == 'oup' %}pill-oup
+                {% elif cl.checklist_type == 'up_pp' %}pill-up
+                {% elif cl.checklist_type == 'attestation' %}pill-att
+                {% elif cl.checklist_type == 'online' %}pill-onl
+                {% endif %}">{{ cl.get_checklist_type_display }}</span>
+            </td>
+            <td>
+              <div style="font-weight:600;color:#0f172a">{{ cl.subject }}</div>
+              <div style="font-size:.77rem;color:#94a3b8;margin-top:1px">{{ cl.topic|truncatechars:52 }}</div>
+            </td>
+            <td style="color:#64748b;font-size:.85rem">{{ cl.group }}</td>
+            <td class="text-center">
+              <span class="score-val">{{ cl.total_score }}</span>
+              <span class="score-max">/{{ cl.max_score }}</span>
+            </td>
+            <td class="text-center">
+              <span class="pct-pill
+                {% if grade.1 == 'success' %}pct-success
+                {% elif grade.1 == 'info' %}pct-info
+                {% elif grade.1 == 'warning' %}pct-warn
+                {% else %}pct-danger{% endif %}">{{ pct }}%</span>
+            </td>
+            <td class="text-end">
+              <a href="{% url 'checklist_view' cl.pk %}" class="open-btn">
+                <i class="fas fa-eye"></i> Открыть
+              </a>
+            </td>
+          </tr>
+          {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <i class="fas fa-clipboard-list"></i>
+      <p>Чек-листов пока нет.<br>Выберите тип занятия выше.</p>
+    </div>
+    {% endif %}
+  </div>
+
+</div>
+{% endblock %}

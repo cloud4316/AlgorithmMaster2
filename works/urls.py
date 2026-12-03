@@ -153,4 +153,11 @@ urlpatterns = [
     # ── Запрос на проверку всех работ ────────────────────────────────────────
     path('api/submit-all-for-review/', views.submit_all_for_review, name='submit_all_for_review'),
     path('api/review-request/<int:rr_id>/done/', views.mark_review_done, name='mark_review_done'),
+
+    # ── Чек-листы занятий (только для преподавателей) ────────────────────────
+    path('teacher/scenario/',                         views.lesson_scenario,  name='lesson_scenario'),
+    path('teacher/checklists/',                      views.checklist_list,   name='checklist_list'),
+    path('teacher/checklists/new/<str:ctype>/',      views.checklist_create, name='checklist_create'),
+    path('teacher/checklists/<int:pk>/',             views.checklist_view,   name='checklist_view'),
+    path('teacher/checklists/<int:pk>/delete/',      views.checklist_delete, name='checklist_delete'),
 ]
