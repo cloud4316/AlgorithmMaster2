@@ -4716,3 +4716,25 @@ def pd_withdraw(request):
             _logout(request)
             return render(request, 'works/legal_withdrawn.html', {'days': PD_WITHDRAW_GRACE_DAYS})
     return render(request, 'works/legal_withdraw.html', {'error': error, 'days': PD_WITHDRAW_GRACE_DAYS})
+
+
+# Каталоги MEDIA с файлами студентов (ПДн): доступ только владельцу и преподавателям.
+_PRIVATE_MEDIA = ('solutions/', 'coursework/')
+
+
+def protected_media(request, path):
+    """Отдаёт файлы из MEDIA_ROOT; файлы студентов — только владельцу и преподавателям."""
+    from django.conf import settings
+    from django.http import Http404
+    from django.views.static import serve
+    path = path.replace('\\', '/')
+    if path.startswith(_PRIVATE_MEDIA):
+        if not request.user.is_authenticated:
+            return redirect(f'/login/?next={request.path}')
+        if not request.user.is_staff:
+            from .models import CourseWork
+            own = (Solution.objects.filter(code_file=path, student=request.user).exists()
+                   or CourseWork.objects.filter(submitted_file=path, student=request.user).exists())
+            if not own:
+                raise Http404
+    return serve(request, path, document_root=settings.MEDIA_ROOT)

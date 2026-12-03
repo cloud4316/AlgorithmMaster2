@@ -62,4 +62,7 @@ urlpatterns = [
     path('.well-known/<path:path>', handle_chrome_devtools, name='chrome_devtools'),
 ]
 
-urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+from django.urls import re_path
+from works.views import protected_media
+# Медиа через Django (и при DEBUG=False): файлы студентов — только владельцу и преподавателям.
+urlpatterns += [re_path(r'^media/(?P<path>.+)$', protected_media, name='protected_media')]
