@@ -302,18 +302,32 @@ def register(request):
         if form.is_valid():
             d = form.cleaned_data
             username = generate_username(d['last_name'], d['first_name'])
+            from .models import RegistrationSettings
+            auto = RegistrationSettings.get().auto_approve
             user = User.objects.create_user(
                 username=username,
                 password=d['password1'],
                 first_name=d['first_name'],
                 last_name=d['last_name'],
-                is_active=False,   # ждёт подтверждения преподавателя
+                is_active=auto,   # авто-одобрение из админки: учётка активна сразу
             )
             # Сохраняем группу в профиле
             progress = UserProgress.objects.create(user=user)
             if d.get('group'):
                 progress.group = normalize_group(d['group'])
                 progress.save()
+            from .models import PersonalDataConsent
+            PersonalDataConsent.record(request, user, 'register')
+            if auto:
+                Notification.send(user, 'info',
+                                  'Регистрация завершена',
+                                  'Ваша учётная запись активирована автоматически. Можете войти в систему.',
+                                  link='/')
+                messages.success(request, 'Регистрация завершена')
+                return render(request, 'works/registration_done.html', {
+                    'full_name': f"{d['last_name']} {d['first_name']}",
+                    'group': d.get('group', ''),
+                })
             messages.success(request, 'Заявка отправлена')
             return render(request, 'works/pending_approval.html', {
                 'full_name': f"{d['last_name']} {d['first_name']}",
@@ -366,7 +380,18 @@ def custom_login(request):
         else:
             login(request, user, backend='django.contrib.auth.backends.ModelBackend')
             next_url = request.GET.get('next', '')
-            if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+            if next_url and not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+                next_url = ''
+            # Нет актуального согласия на обработку ПДн — сразу на страницу принятия
+            if not user.is_superuser:
+                from django.urls import reverse
+                from django.utils.http import urlencode
+                from .models import LegalSettings, PersonalDataConsent
+                ls = LegalSettings.get()
+                if ls.is_complete and not PersonalDataConsent.has_current(user):
+                    target = next_url or reverse('home')
+                    return redirect('/consent/accept/?' + urlencode({'next': target}))
+            if next_url:
                 return redirect(next_url)
             return redirect('home')
 

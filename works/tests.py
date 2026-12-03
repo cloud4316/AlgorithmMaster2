@@ -180,6 +180,7 @@ class AuthViewTests(BaseTestCase):
             'group': 'ИТ-21',
             'password1': 'password123',
             'password2': 'password123',
+            'pd_consent': 'on',
         })
         self.assertEqual(resp.status_code, 200)  # рендерит pending_approval
         user = User.objects.filter(last_name='Петров', first_name='Петр').first()

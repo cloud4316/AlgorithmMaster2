@@ -90,6 +90,11 @@ class RegistrationForm(forms.Form):
         widget=forms.PasswordInput(attrs={"placeholder": "Повторите пароль"}),
     )
 
+    pd_consent = forms.BooleanField(
+        required=True, label="Согласие на обработку персональных данных",
+        error_messages={"required": "Без согласия на обработку персональных данных регистрация невозможна"},
+    )
+
     def clean_last_name(self):
         v = self.cleaned_data["last_name"].strip()
         if not re.match(r"^[А-ЯЁа-яёA-Za-z\-]+$", v):

@@ -66,6 +66,18 @@
           </div>
         </div>
 
+        <label class="pd-check{% if form.pd_consent.errors %} error{% endif %}">
+          <input type="checkbox" name="pd_consent" {% if form.pd_consent.value %}checked{% endif %}>
+          <span>Даю <a href="{% url 'pd_consent_text' %}" target="_blank">согласие на обработку персональных данных</a> и подтверждаю, что ознакомлен(а) с <a href="{% url 'privacy_policy' %}" target="_blank">Политикой обработки персональных данных</a> *</span>
+        </label>
+        {% for e in form.pd_consent.errors %}<span class="form-error"><i class="fas fa-times-circle"></i>{{ e }}</span>{% endfor %}
+        <style>
+          .pd-check { display:flex; gap:.6rem; align-items:flex-start; margin-top:1rem; font-size:.9rem; cursor:pointer; }
+          .pd-check input { width:18px; height:18px; margin-top:.15rem; flex-shrink:0; }
+          .pd-check a { color:#4f46e5; }
+          .pd-check.error span { color:#dc2626; }
+        </style>
+
         <div class="alert alert-info mt-2">
           <i class="fas fa-info-circle"></i>
           <span>Вход выполняется по <strong>Фамилия Имя</strong> — запомните данные.</span>
