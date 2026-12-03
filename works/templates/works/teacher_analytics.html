@@ -1,7 +1,7 @@
 {% extends 'works/base.html' %}
 {% block title %}Аналитика успеваемости{% endblock %}
 {% block extra_head %}
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="/static/vendor/Chart.js/4.4.0/chart.umd.min.js"></script>
 <style>
 .an-page{max-width:1100px;margin:0 auto;padding:2rem 1.5rem;box-sizing:border-box;width:100%}
 .an-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;margin-bottom:1.5rem}
@@ -229,71 +229,10 @@ body.dark-mode .ew-cnt{color:#98989d}
     </div>
   </div>
 
-  <!-- ═══ Статистика тестов ══════════════════════════════════════ -->
-  <div class="works-table-wrap" style="margin-bottom:1.5rem">
-    <h3 style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem">
-      <span><i class="fas fa-clipboard-check" style="color:#667eea"></i> Статистика тестов по студентам</span>
-      <span style="font-size:.8rem;color:#6b7280;font-weight:400">{{ total_quizzes }} тест{{ total_quizzes|pluralize:",,ов" }}</span>
-    </h3>
-    <div style="overflow-x:auto">
-      <table class="works-table" style="font-size:.8rem;min-width:700px">
-        <thead>
-          <tr>
-            <th style="min-width:160px">Студент</th>
-            {% for q in all_quizzes %}
-            <th class="tc" title="{{ q.title }}" style="min-width:52px;max-width:70px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-              M{{ q.module.order }}
-            </th>
-            {% endfor %}
-            <th class="tc" style="min-width:60px">Сдано</th>
-            <th class="tc" style="min-width:60px">Зачёт</th>
-            <th class="tc" style="min-width:60px">%</th>
-          </tr>
-          <!-- Итого по тесту -->
-          <tr style="background:#f0f4ff;font-size:.75rem">
-            <td style="color:#6b7280;font-style:italic">Всего сдали / прошли</td>
-            {% for s in quiz_summary %}
-            <td class="tc" title="{{ s.quiz.title }}">
-              <span style="color:#374151">{{ s.taken }}</span>/<span style="color:#059669">{{ s.passed }}</span>
-            </td>
-            {% endfor %}
-            <td></td><td></td><td></td>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in quiz_student_rows %}
-          <tr>
-            <td>
-              <span style="color:#374151;font-weight:500">{{ row.user.last_name }} {{ row.user.first_name|slice:":1" }}.</span>
-            </td>
-            {% for a in row.attempts %}
-            <td class="tc">
-              {% if a %}
-                {% if a.passed %}
-                  <span style="color:#059669;font-weight:600" title="Балл: {{ a.score }}%">{{ a.score }}</span>
-                {% else %}
-                  <span style="color:#dc2626" title="Балл: {{ a.score }}%">{{ a.score }}</span>
-                {% endif %}
-              {% else %}
-                <span style="color:#d1d5db">—</span>
-              {% endif %}
-            </td>
-            {% endfor %}
-            <td class="tc"><b>{{ row.total_taken }}</b>/{{ total_quizzes }}</td>
-            <td class="tc" style="color:#059669;font-weight:600">{{ row.total_passed }}</td>
-            <td class="tc">
-              {% if row.total_taken %}
-                <span class="pr-badge {% if row.pass_rate >= 70 %}pr-ok{% elif row.pass_rate >= 40 %}pr-mid{% else %}pr-low{% endif %}">
-                  {{ row.pass_rate }}%
-                </span>
-              {% else %}—{% endif %}
-            </td>
-          </tr>
-          {% empty %}
-          <tr><td colspan="100" style="text-align:center;color:#9ca3af;padding:1.5rem">Нет студентов</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
+  <!-- ═══ Статистика тестов (подгружается отдельно — страница дашборда лёгкая) ═══ -->
+  <div id="quizTableContainer">
+    <div class="works-table-wrap" style="margin-bottom:1.5rem;padding:2.5rem;text-align:center;color:#6b7280">
+      <i class="fas fa-spinner fa-spin" style="margin-right:.4rem"></i> Загрузка статистики тестов…
     </div>
   </div>
 
@@ -307,6 +246,19 @@ body.dark-mode .ew-cnt{color:#98989d}
 </div>
 
 <script>
+// Подгрузка тяжёлой таблицы статистики тестов (AJAX)
+(function(){
+  var wrap = document.getElementById('quizTableContainer');
+  fetch('{% url "teacher_analytics_quiz_table" %}{% if group_filter %}?group={{ group_filter|urlencode }}{% endif %}')
+    .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+    .then(function(html){ wrap.innerHTML = html; })
+    .catch(function(){
+      wrap.innerHTML = '<div class="works-table-wrap" style="margin-bottom:1.5rem;padding:2rem;text-align:center;color:#dc2626">' +
+        'Не удалось загрузить статистику тестов. ' +
+        '<a href="#" onclick="location.reload();return false;" style="color:#667eea;font-weight:600">Обновить страницу</a></div>';
+    });
+})();
+
 // График средних баллов по работам
 const worksCtx = document.getElementById('worksChart').getContext('2d');
 new Chart(worksCtx, {

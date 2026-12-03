@@ -2791,6 +2791,46 @@ def teacher_analytics(request):
     top_errors = error_counter.most_common(8)
 
     # === Статистика тестов по студентам ===
+    # Тяжёлая таблица (студенты × тесты) подгружается AJAX'ом отдельным view,
+    # чтобы страница дашборда оставалась лёгкой.
+
+    # Тепловая карта за 90 дней (GitHub-стиль)
+    today = timezone.now().date()
+    heatmap_raw = {}
+    for i in range(89, -1, -1):
+        day = today - timedelta(days=i)
+        heatmap_raw[day.isoformat()] = 0
+    for sol in Solution.objects.filter(submitted_at__date__gte=today - timedelta(days=89)).values('submitted_at__date').annotate(cnt=Count('id')):
+        k = sol['submitted_at__date'].isoformat()
+        if k in heatmap_raw:
+            heatmap_raw[k] = sol['cnt']
+    import json as _json2
+    heatmap_json = _json2.dumps(heatmap_raw)
+
+    return render(request, 'works/teacher_analytics.html', {
+        'work_stats':         work_stats,
+        'hardest':            hardest,
+        'days':               days,
+        'total_students':     total_students,
+        'avg_score_all':      round(avg_score_all, 1),
+        'total_solutions':    total_solutions,
+        'passed_solutions':   passed_solutions,
+        'heatmap_json':       heatmap_json,
+        'pass_rate_all':      round(passed_solutions * 100 / total_solutions) if total_solutions else 0,
+        'all_groups':         all_groups,
+        'group_filter':       group_filter,
+        'error_works':        error_works,
+        'top_errors':         top_errors,
+        'review_requests':    ReviewRequest.objects.filter(status='pending').select_related('student').order_by('-requested_at')[:30],
+        'review_pending_count': ReviewRequest.objects.filter(status='pending').count(),
+    })
+
+
+@_staff_required
+def teacher_analytics_quiz_table(request):
+    """Фрагмент: таблица статистики тестов по студентам (загружается AJAX'ом)."""
+    group_filter = request.GET.get('group', '')
+
     all_quizzes = list(Quiz.objects.filter(is_active=True).order_by('module__order').select_related('module'))
 
     students_list = list(
@@ -2845,39 +2885,11 @@ def teacher_analytics(request):
             avg_sc = round(sum(scores) / len(scores), 1)
         quiz_summary.append({'quiz': q, 'taken': taken, 'passed': passed, 'avg_score': avg_sc})
 
-    # Тепловая карта за 90 дней (GitHub-стиль)
-    today = timezone.now().date()
-    heatmap_raw = {}
-    for i in range(89, -1, -1):
-        day = today - timedelta(days=i)
-        heatmap_raw[day.isoformat()] = 0
-    for sol in Solution.objects.filter(submitted_at__date__gte=today - timedelta(days=89)).values('submitted_at__date').annotate(cnt=Count('id')):
-        k = sol['submitted_at__date'].isoformat()
-        if k in heatmap_raw:
-            heatmap_raw[k] = sol['cnt']
-    import json as _json2
-    heatmap_json = _json2.dumps(heatmap_raw)
-
-    return render(request, 'works/teacher_analytics.html', {
-        'work_stats':         work_stats,
-        'hardest':            hardest,
-        'days':               days,
-        'total_students':     total_students,
-        'avg_score_all':      round(avg_score_all, 1),
-        'total_solutions':    total_solutions,
-        'passed_solutions':   passed_solutions,
-        'heatmap_json':       heatmap_json,
-        'pass_rate_all':      round(passed_solutions * 100 / total_solutions) if total_solutions else 0,
-        'all_groups':         all_groups,
-        'group_filter':       group_filter,
-        'error_works':        error_works,
-        'top_errors':         top_errors,
-        'all_quizzes':        all_quizzes,
-        'quiz_student_rows':  quiz_student_rows,
-        'quiz_summary':       quiz_summary,
-        'total_quizzes':      len(all_quizzes),
-        'review_requests':    ReviewRequest.objects.filter(status='pending').select_related('student').order_by('-requested_at')[:30],
-        'review_pending_count': ReviewRequest.objects.filter(status='pending').count(),
+    return render(request, 'works/_analytics_quiz_table.html', {
+        'all_quizzes':       all_quizzes,
+        'quiz_student_rows': quiz_student_rows,
+        'quiz_summary':      quiz_summary,
+        'total_quizzes':     len(all_quizzes),
     })
 
 

@@ -93,7 +93,8 @@ urlpatterns = [
     path('teacher/grade/<int:solution_id>/',      views.manual_grade,       name='manual_grade'),
 
     # ── Аналитика и Excel ──────────────────────────────────────────────────────
-    path('teacher/analytics/',         views.teacher_analytics,      name='teacher_analytics'),
+    path('teacher/analytics/',            views.teacher_analytics,            name='teacher_analytics'),
+    path('teacher/analytics/quiz-table/', views.teacher_analytics_quiz_table, name='teacher_analytics_quiz_table'),
     path('teacher/export/excel/',      views.export_gradebook_excel, name='export_gradebook_excel'),
     path('teacher/export/csv/',        views.export_gradebook_csv,   name='export_gradebook_csv'),
 
