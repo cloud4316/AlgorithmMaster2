@@ -158,6 +158,39 @@
     <div style="color:#8b5cf6;font-size:1.2rem">→</div>
   </a>
 
+  <!-- Курсовая работа (МПС) -->
+  {% if show_cw_button %}
+  <div class="card animate-in mb-4" style="border-left:4px solid {% if my_course_work.status == 'submitted' %}#8b5cf6{% elif my_course_work.status == 'defended' %}#10b981{% elif my_course_work.status == 'rejected' %}#ef4444{% else %}#3b82f6{% endif %}">
+    <div class="card-body" style="display:flex;align-items:center;gap:1.2rem;flex-wrap:wrap">
+      <div style="font-size:2rem;flex-shrink:0">📄</div>
+      <div style="flex:1;min-width:180px">
+        <div class="font-semibold" style="margin-bottom:.2rem">Курсовая работа</div>
+        {% if my_course_work %}
+        <div class="text-sm truncate" style="max-width:340px">{{ my_course_work.title }}</div>
+        <div class="text-sm" style="margin-top:.25rem">
+          Статус:&nbsp;
+          <span style="font-weight:600;color:{{ my_course_work.status_color }}">{{ my_course_work.get_status_display }}</span>
+          {% if my_course_work.deadline %}&nbsp;· Срок: {{ my_course_work.deadline|date:"d.m.Y" }}{% endif %}
+        </div>
+        {% if my_course_work.teacher_note %}
+        <div class="text-muted text-sm" style="margin-top:.3rem"><i class="fas fa-comment"></i> {{ my_course_work.teacher_note }}</div>
+        {% endif %}
+        {% else %}
+        <div class="text-muted text-sm">Загрузите файл курсовой работы для проверки преподавателем</div>
+        {% endif %}
+      </div>
+      {% if not my_course_work or my_course_work.status != 'defended' %}
+      <a href="{% if my_course_work %}{% url 'coursework_submit' my_course_work.id %}{% else %}{% url 'coursework_submit_new' %}{% endif %}" class="btn btn-primary" style="flex-shrink:0">
+        <i class="fas fa-upload"></i>
+        {% if my_course_work.status == 'submitted' %}Загрузить новый файл{% else %}Сдать курсовую{% endif %}
+      </a>
+      {% else %}
+      <span class="badge" style="background:#d1fae5;color:#065f46;padding:.4rem .9rem;border-radius:var(--radius-full);font-weight:600">Защищена ✓</span>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
   <!-- Последние практические работы -->
   {% if highlight_works %}
   <div class="card animate-in">
@@ -205,6 +238,9 @@
       </a>
       <a href="{% url 'pid_simulator' %}" style="display:inline-flex;align-items:center;gap:.6rem;background:rgba(255,255,255,.12);color:#fff;border:1.5px solid rgba(255,255,255,.4);padding:.7rem 1.8rem;border-radius:var(--radius-full);font-weight:600;text-decoration:none;font-size:.95rem;backdrop-filter:blur(4px)">
         <span style="font-size:1.2rem">🎛️</span> ПИД-симулятор
+      </a>
+      <a href="{% url 'graph_builder' %}" style="display:inline-flex;align-items:center;gap:.6rem;background:rgba(255,255,255,.12);color:#fff;border:1.5px solid rgba(255,255,255,.4);padding:.7rem 1.8rem;border-radius:var(--radius-full);font-weight:600;text-decoration:none;font-size:.95rem;backdrop-filter:blur(4px)">
+        <span style="font-size:1.2rem">🏗️</span> Построитель графиков
       </a>
     </div>
   </div>

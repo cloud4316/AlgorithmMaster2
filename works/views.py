@@ -4637,6 +4637,20 @@ def defense_review(request, session_id):
     return redirect(back)
 
 
+
+@login_required
+@require_http_methods(['POST'])
+def site_updates_seen(request):
+    """Отмечает «Что нового» прочитанными — окно больше не появится."""
+    from .models import SiteUpdate
+    ids = [int(i) for i in request.POST.getlist('ids') if i.isdigit()]
+    for upd in SiteUpdate.objects.filter(id__in=ids):
+        upd.seen_by.add(request.user)
+        Notification.objects.filter(user=request.user, title=upd.notification_title,
+                                    is_read=False).update(is_read=True)
+    return JsonResponse({'status': 'ok'})
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # ПЕРСОНАЛЬНЫЕ ДАННЫЕ И COOKIE (152-ФЗ)
 # ══════════════════════════════════════════════════════════════════════════════

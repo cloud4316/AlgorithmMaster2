@@ -8,8 +8,8 @@
     <link rel="stylesheet" href="{% static 'works/css/design-system.css' %}">
     <link rel="stylesheet" href="{% static 'works/css/main.css' %}">
     <link rel="stylesheet" href="{% static 'works/css/mobile.css' %}?v=2">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link href="/static/vendor/fonts/fonts.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/vendor/font-awesome/6.0.0/css/all.min.css">
     <link rel="icon" type="image/png" href="{% static 'works/favicon.png' %}">
     <link rel="shortcut icon" href="{% static 'works/favicon.png' %}">
     <link rel="apple-touch-icon" href="{% static 'works/favicon.png' %}">
@@ -215,7 +215,7 @@
     </style>
     {% block extra_head %}{% endblock %}
 
-{% if not debug %}
+{% if not debug and not user.is_staff %}
 <script>
 (function() {
     'use strict';
@@ -328,6 +328,11 @@
                     <a href="{% url 'work_list' %}" class="nav-link {% if 'works' in request.path %}active{% endif %}">
                         <i class="fas fa-code"></i><span class="nav-link-label">Практика</span>
                     </a>
+                    {% if user.is_authenticated and not user.is_staff %}
+                    <a href="{% url 'coursework_submit_new' %}" class="nav-link {% if 'coursework' in request.path %}active{% endif %}" title="Сдать курсовую работу">
+                        <i class="fas fa-graduation-cap"></i><span class="nav-link-label">Курсовая</span>
+                    </a>
+                    {% endif %}
                     <a href="{% url 'quiz_list' %}" class="nav-link {% if 'quiz' in request.path %}active{% endif %}">
                         <i class="fas fa-tasks"></i><span class="nav-link-label">Тесты</span>
                     </a>
@@ -378,6 +383,7 @@
                             <a href="{% url 'circuit_solutions_list' %}"><i class="fas fa-project-diagram"></i> Схемы</a>
                             <a href="{% url 'teacher_projects' %}"><i class="fas fa-folder-open"></i> Проекты студентов</a>
                             <a href="{% url 'coursework_list' %}"><i class="fas fa-graduation-cap"></i> Курсовые</a>
+                            <a href="{% url 'final_exam_list' %}"><i class="fas fa-flag-checkered"></i> Итоговые работы</a>
                             <a href="{% url 'announcement_list' %}"><i class="fas fa-bullhorn"></i> Объявления</a>
                             <a href="{% url 'export_gradebook_excel' %}"><i class="fas fa-file-excel" style="color:#1d6f42"></i> Excel</a>
                             <a href="{% url 'export_gradebook_csv' %}"><i class="fas fa-file-csv" style="color:#0891b2"></i> CSV</a>
@@ -460,6 +466,18 @@
 
     <!-- Main Content -->
     <main class="main">
+        {% if pending_defenses_count and '/defense/' not in request.path %}
+        <a href="{% url 'my_defenses' %}" class="defense-banner">
+            <i class="fas fa-user-shield"></i>
+            Нужно ответить на вопросы по сданным работам: {{ pending_defenses_count }}. Перейти к защите →
+        </a>
+        <style>
+        .defense-banner { display:block; max-width:1200px; margin:1rem auto 0; padding:.8rem 1.2rem; border-radius:10px;
+            background:#fef3c7; color:#92400e; font-weight:600; text-decoration:none; border:1px solid #fcd34d; }
+        .defense-banner:hover { background:#fde68a; }
+        body.dark-mode .defense-banner { background:#451a03; color:#fde68a; border-color:#92400e; }
+        </style>
+        {% endif %}
         {% block content %}
         {% endblock %}
     </main>
@@ -477,6 +495,13 @@
                 <a href="{% url 'work_list' %}">Практические работы</a>
                 <a href="{% url 'theory_list' %}">Теория</a>
                 <a href="{% url 'about' %}">О проекте</a>
+            </div>
+            <div class="footer-section">
+                <h4>Документы</h4>
+                <a href="{% url 'privacy_policy' %}">Политика обработки персональных данных</a>
+                <a href="{% url 'pd_consent_text' %}">Согласие на обработку персональных данных</a>
+                <a href="{% url 'pd_consent_parent' %}">Согласие законного представителя</a>
+                <a href="{% url 'privacy_policy' %}#cookies">Использование cookie</a>
             </div>
         </div>
         <div class="footer-bottom">
@@ -609,6 +634,12 @@ if ('serviceWorker' in navigator) {
   });
 }
 </script>
+{% if user.is_staff %}
+<style>
+  /* Преподавателям копирование и выделение текста разрешены */
+  body, body * { -webkit-user-select: text; -moz-user-select: text; -ms-user-select: text; user-select: text; }
+</style>
+{% else %}
 <script>
 (function(){
   // Правая кнопка мыши
@@ -645,6 +676,7 @@ if ('serviceWorker' in navigator) {
   });
 })();
 </script>
+{% endif %}
 
 {% if user.is_authenticated %}
 <!-- ── Bottom navigation (mobile only) ──────────────────────────── -->
@@ -761,5 +793,86 @@ body.dark-mode .bn-item.active { color: #818cf8; }
   }, {passive: true});
 })();
 </script>
+{% if '/defense/' not in request.path %}
+<div class="ck-banner" id="ckBanner" hidden role="region" aria-label="Уведомление о cookie">
+  <span>Сайт использует только необходимые cookie — для входа в учётную запись и защиты форм. Рекламных и аналитических cookie нет. <a href="{% url 'privacy_policy' %}#cookies">Подробнее</a></span>
+  <button type="button" class="btn btn-primary" onclick="ckAccept()">Понятно</button>
+</div>
+<style>
+.ck-banner { position:fixed; left:16px; right:16px; bottom:16px; z-index:9999; max-width:720px; margin:0 auto; display:flex; gap:1rem; align-items:center;
+  background:#fff; border:1px solid #e5e7eb; border-radius:14px; padding:.85rem 1.1rem; box-shadow:0 10px 30px rgba(0,0,0,.15); font-size:.88rem; color:#374151; }
+.ck-banner[hidden] { display:none; }
+.ck-banner a { color:#4f46e5; }
+.ck-banner .btn { flex-shrink:0; }
+@media (max-width:768px) { .ck-banner { bottom:76px; flex-direction:column; align-items:stretch; text-align:left; } }
+body.dark-mode .ck-banner { background:#1e293b; border-color:#334155; color:#cbd5e1; }
+body.dark-mode .ck-banner a { color:#a5b4fc; }
+</style>
+<script>
+(function(){
+  var ok = document.cookie.indexOf('cookie_notice=1') !== -1;
+  try { ok = ok || localStorage.getItem('cookie_notice') === '1'; } catch(e) {}
+  if (!ok) document.getElementById('ckBanner').hidden = false;
+})();
+function ckAccept() {
+  document.cookie = 'cookie_notice=1; path=/; max-age=31536000; SameSite=Lax';
+  try { localStorage.setItem('cookie_notice', '1'); } catch(e) {}
+  document.getElementById('ckBanner').hidden = true;
+}
+</script>
+{% endif %}
+{% if site_updates and '/defense/' not in request.path %}
+<div class="su-overlay" id="suOverlay" role="dialog" aria-modal="true" aria-labelledby="suTitle">
+  <div class="su-modal">
+    <button type="button" class="su-close" onclick="suClose()" aria-label="Закрыть">&times;</button>
+    <div class="su-head" id="suTitle"><i class="fas fa-bullhorn"></i> Что нового на сайте</div>
+    <div class="su-list">
+      {% for u in site_updates %}
+      <div class="su-item">
+        <div class="su-date">{{ u.created_at|date:"d.m.Y" }}</div>
+        <h3>{{ u.title }}</h3>
+        <div class="su-body">{{ u.body_html }}</div>
+        {% if u.link %}<a href="{{ u.link }}" class="su-link" onclick="suClose()">{{ u.link_text|default:"Подробнее" }} →</a>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <button type="button" class="btn btn-primary su-ok" onclick="suClose()">Понятно</button>
+  </div>
+</div>
+<style>
+.su-overlay { position:fixed; inset:0; z-index:10000; background:rgba(15,23,42,.55); display:flex; align-items:center; justify-content:center; padding:16px; }
+.su-modal { position:relative; background:#fff; border-radius:16px; max-width:560px; width:100%; max-height:85vh; display:flex; flex-direction:column; padding:1.5rem; box-shadow:0 20px 50px rgba(0,0,0,.25); }
+.su-close { position:absolute; top:.6rem; right:.9rem; border:none; background:none; font-size:1.8rem; line-height:1; color:#9ca3af; cursor:pointer; }
+.su-head { font-weight:700; color:#4f46e5; font-size:1.15rem; margin-bottom:1rem; }
+.su-list { overflow-y:auto; margin-bottom:1rem; }
+.su-item { padding:.9rem 0; border-top:1px solid #f1f5f9; }
+.su-item:first-child { border-top:none; padding-top:0; }
+.su-item h3 { margin:.15rem 0 .4rem; font-size:1.05rem; color:#111827; }
+.su-date { font-size:.75rem; color:#9ca3af; }
+.su-body p { margin:0 0 .45rem; color:#374151; line-height:1.5; }
+.su-body ol, .su-body ul { margin:0 0 .6rem; padding-left:1.4rem; color:#374151; line-height:1.5; }
+.su-body li { margin-bottom:.25rem; padding-left:.15rem; }
+.su-modal, .su-body { overflow-wrap:anywhere; }
+.su-link { font-weight:600; color:#4f46e5; text-decoration:none; }
+.su-ok { align-self:flex-end; }
+body.dark-mode .su-modal { background:#1e293b; }
+body.dark-mode .su-item { border-color:#334155; }
+body.dark-mode .su-item h3 { color:#e2e8f0; }
+body.dark-mode .su-body p, body.dark-mode .su-body ol, body.dark-mode .su-body ul { color:#cbd5e1; }
+body.dark-mode .su-head, body.dark-mode .su-link { color:#a5b4fc; }
+</style>
+<script>
+function suClose() {
+  const box = document.getElementById('suOverlay');
+  if (!box) return;
+  box.remove();
+  const fd = new FormData();
+  fd.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+  {% for u in site_updates %}fd.append('ids', '{{ u.id }}');{% endfor %}
+  navigator.sendBeacon('{% url "site_updates_seen" %}', fd);
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') suClose(); });
+</script>
+{% endif %}
 </body>
 </html>

@@ -28,6 +28,7 @@ urlpatterns = [
     path('solution/<int:solution_id>/defense/create/', views.defense_create, name='defense_create'),
     path('solution/<int:solution_id>/defense/suggest/', views.defense_suggest, name='defense_suggest'),
     path('defense/', views.my_defenses, name='my_defenses'),
+    path('updates/seen/', views.site_updates_seen, name='site_updates_seen'),
     path('privacy/', views.privacy_policy, name='privacy_policy'),
     path('consent/', views.pd_consent_text, name='pd_consent_text'),
     path('consent/accept/', views.pd_consent_accept, name='pd_consent_accept'),
