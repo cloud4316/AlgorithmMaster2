@@ -884,6 +884,7 @@ def work_detail(request, work_id):
 			).count() + 1
 			solution.save()
 			_fix_encoding_if_text(solution.code_file.path)
+			quick = _create_quick_defense(solution)
 			# Автозапуск AI-чекера для docx/pdf
 			_ext = os.path.splitext(solution.code_file.path)[1].lower()
 			if _ext in ('.docx', '.pdf', '.doc'):
@@ -902,6 +903,8 @@ def work_detail(request, work_id):
 						pass
 				threading.Thread(target=_run_doc_check, args=(solution.id, _cc.id), daemon=True).start()
 			messages.success(request, 'Решение отправлено')
+			if quick:
+				return redirect('defense_take', session_id=quick.id)
 			return redirect('solution_detail', solution_id=solution.id)
 	else:
 		form = SolutionForm()
@@ -950,6 +953,9 @@ def submission(request, work_id):
 		solution.save()
 		_fix_encoding_if_text(solution.code_file.path)
 		messages.success(request, 'Решение отправлено')
+		quick = _create_quick_defense(solution)
+		if quick:
+			return redirect('defense_take', session_id=quick.id)
 		return render(request, 'works/submission.html', {'work': work, 'submission': solution})
 	else:
 		messages.error(request, 'Ошибка при загрузке файла')
