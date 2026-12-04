@@ -7,6 +7,7 @@ __pycache__/
 *.egg
 *.egg-info/
 dist/
+!works/static/vendor/**/dist/
 build/
 .eggs/
 venv/
