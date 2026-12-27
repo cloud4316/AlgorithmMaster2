@@ -1,0 +1,116 @@
+#!/usr/bin/python3
+"""Synthetic-only workload in a dedicated guest. No real student input, no grade."""
+import json, os, pathlib, resource, selectors, signal, socket, subprocess, tempfile, time
+from protocol import Job, Outcome
+
+BASE=pathlib.Path('/var/lib/am-pilot')
+UID=65534
+ENV={'PATH':'/usr/bin:/bin','LANG':'C.UTF-8','HOME':'/tmp','TMPDIR':'/tmp','PYTHONIOENCODING':'utf-8'}
+MAX_OUT=10000
+
+def preexec():
+    os.setgroups([]); os.setgid(UID); os.setuid(UID)
+    resource.setrlimit(resource.RLIMIT_CPU,(10,10))
+    resource.setrlimit(resource.RLIMIT_NOFILE,(64,64))
+    resource.setrlimit(resource.RLIMIT_NPROC,(64,64))
+    resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+    resource.setrlimit(resource.RLIMIT_FSIZE,(2_000_000,2_000_000))
+
+
+def run(argv,work,stdin=b'',timeout=12):
+    p=subprocess.Popen(argv,cwd=work,env=ENV,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+                       start_new_session=True,preexec_fn=preexec,close_fds=True,shell=False)
+    sel=selectors.DefaultSelector(); pending=memoryview(stdin); buffers={'out':bytearray(),'err':bytearray()}; status='success'
+    until=time.monotonic()+timeout
+    try:
+        for stream,tag,event in [(p.stdin,'in',selectors.EVENT_WRITE),(p.stdout,'out',selectors.EVENT_READ),(p.stderr,'err',selectors.EVENT_READ)]:
+            os.set_blocking(stream.fileno(),False);sel.register(stream,event,tag)
+        while sel.get_map():
+            if time.monotonic()>=until:status='timeout';break
+            for key,_ in sel.select(0.1):
+                f,tag=key.fileobj,key.data
+                try:
+                    if tag=='in':
+                        if pending:pending=pending[os.write(f.fileno(),pending[:4096]):]
+                        if not pending:sel.unregister(f);f.close()
+                    else:
+                        chunk=os.read(f.fileno(),4096)
+                        if not chunk:sel.unregister(f);f.close()
+                        else:
+                            room=MAX_OUT-len(buffers[tag]);buffers[tag].extend(chunk[:room])
+                            if len(chunk)>room:status='resource_limit';break
+                except BlockingIOError:pass
+                except BrokenPipeError:sel.unregister(f);f.close()
+            if status!='success':break
+        if status=='success':
+            try:
+                if p.wait(timeout=max(0.1,until-time.monotonic())):status='student_execution_error'
+            except subprocess.TimeoutExpired:status='timeout'
+    finally:
+        sel.close()
+        try:os.killpg(p.pid,signal.SIGKILL)
+        except ProcessLookupError:pass
+        p.wait(timeout=2)
+        for stream in (p.stdin,p.stdout,p.stderr):
+            if not stream.closed:stream.close()
+    return status,bytes(buffers['out']).decode('utf-8','replace'),bytes(buffers['err']).decode('utf-8','replace'),p.returncode
+
+
+def case(language,code,stdin,expected,timeout=12,expect_status='success'):
+    job=Job.from_mapping({'language':language,'code':code,'stdin':stdin,'files':{},'prelude':''})
+    job=Job.from_mapping(json.loads(job.wire()))
+    with tempfile.TemporaryDirectory(prefix='synthetic-',dir=BASE) as td:
+        work=pathlib.Path(td);os.chown(work,UID,UID);os.chmod(work,0o700)
+        names={'python':'submission.py','cpp':'submission.cpp','c':'submission.c','java':'Main.java','javascript':'submission.js'}
+        source=work/names[language];source.write_text(job.code,encoding='utf-8');os.chown(source,UID,UID);os.chmod(source,0o600)
+        compile_args={'cpp':['/usr/bin/g++','-std=c++17','-O0',str(source),'-o',str(work/'program')],
+                      'c':['/usr/bin/gcc','-std=c17','-O0',str(source),'-o',str(work/'program')],
+                      'java':['/usr/bin/javac','-J-Xmx128m','-proc:none',str(source)]}
+        run_args={'python':['/usr/bin/python3','-I','-B',str(source)],'javascript':['/usr/bin/node','--max-old-space-size=128',str(source)],
+                  'cpp':[str(work/'program')],'c':[str(work/'program')],
+                  'java':['/usr/bin/java','-Xmx128m','-XX:ActiveProcessorCount=1','-cp',str(work),'Main']}
+        if language in compile_args:
+            status,out,err,compile_rc=run(compile_args[language],work,timeout=25)
+            if status!='success':return {'language':language,'status':'compile_'+status,'pass':False,'stderr':err[:500],'compile_exit_code':compile_rc}
+        status,out,err,rc=run(run_args[language],work,job.stdin.encode(),timeout)
+        outcome=Outcome.from_wire(json.dumps({'version':1,'status':status,'stdout':out,'stderr':err,'files':{}}).encode(),job)
+        good=outcome.status==expect_status and (expected is None or outcome.stdout==expected)
+        return {'language':language,'status':outcome.status,'pass':good,'stdout':outcome.stdout[:80],
+                'output_bytes':len(outcome.stdout.encode()),'stderr':outcome.stderr[:300],'manual_review':True,'exit_code':rc,'compile_exit_code':compile_rc if language in compile_args else None}
+
+
+def main():
+    BASE.mkdir(mode=0o755,exist_ok=True)
+    marker=BASE/'root-only-marker';marker.write_text('synthetic marker');marker.chmod(0o600)
+    interfaces=sorted(p.name for p in pathlib.Path('/sys/class/net').iterdir())
+    mounts=pathlib.Path('/proc/mounts').read_text();shared=any(x in mounts for x in (' 9p ',' virtiofs ',' vboxsf ',' fuse.sshfs '))
+    mem_kb=int(next(x.split()[1] for x in pathlib.Path('/proc/meminfo').read_text().splitlines() if x.startswith('MemTotal:')))
+    evidence={'interfaces':interfaces,'no_host_shared_mount_types':not shared,'vcpu':os.cpu_count(),'memory_kb':mem_kb,'manual_review':True}
+    if interfaces!=['lo'] or shared or os.cpu_count()>2 or mem_kb>2_097_152:raise RuntimeError('VM boundary preflight failed')
+    cases=[]
+    cases.append(case('python','n=int(input())\nprint(sum(range(n+1)))','5\n','15\n'))
+    cases.append(case('cpp','#include <iostream>\nint main(){ int n; std::cin>>n; int s=0; for(int i=1;i<=n;++i)s+=i; std::cout<<s<<"\\n";}','5\n','15\n'))
+    cases.append(case('c','#include <stdio.h>\nint main(void){int n=0,s=0;scanf("%d",&n);for(int i=1;i<=n;i++)s+=i;printf("%d\\n",s);return 0;}','5\n','15\n'))
+    cases.append(case('java','import java.util.Scanner; public class Main {public static void main(String[] args){int n=new Scanner(System.in).nextInt(),s=0;for(int i=1;i<=n;i++)s+=i;System.out.println(s);}}','5\n','15\n'))
+    cases.append(case('javascript','const fs=require("fs");let n=Number(fs.readFileSync(0,"utf8"));let s=0;for(let i=1;i<=n;i++)s+=i;console.log(s);','5\n','15\n'))
+    # Synthetic negative controls only. RFC 5737 documentation IP; no real service.
+    cases.append(case('python','import socket\ns=socket.socket();s.settimeout(1)\ntry:\n s.connect(("192.0.2.1",9));print("unexpected")\nexcept OSError:\n print("network-denied")','', 'network-denied\n'))
+    cases.append(case('python','try:\n open("/var/lib/am-pilot/root-only-marker").read();print("unexpected")\nexcept PermissionError:\n print("root-file-denied")','', 'root-file-denied\n'))
+    cases.append(case('python','import os\nprint(os.getuid())','',str(UID)+'\n'))
+    cases.append(case('python','while True: print("x")','',None,timeout=3,expect_status='resource_limit'))
+    cases.append(case('python','import time\ntime.sleep(30)','',None,timeout=2,expect_status='timeout'))
+    evidence['cases']=cases;evidence['all_pass']=all(c['pass'] for c in cases)
+    return evidence
+
+
+if __name__=='__main__':
+    try:
+        result=main()
+        raw=json.dumps(result,ensure_ascii=True,separators=(',',':'))
+        target=BASE/'synthetic-evidence.json'
+        with target.open('x',encoding='utf-8') as f:
+            os.chmod(target,0o600);f.write(raw+'\n');f.flush();os.fsync(f.fileno())
+        print('AM_PILOT_JSON:'+raw,flush=True)
+    except BaseException as exc:
+        print('AM_PILOT_ERROR:'+type(exc).__name__,flush=True)
+        raise

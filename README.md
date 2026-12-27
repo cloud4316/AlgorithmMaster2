@@ -150,3 +150,7 @@ split с проверенными SHA; этих файлов и разрешен
 сохранены с ранее опубликованными fingerprint-ссылками, без раскрытия
 самих данных. Это настоящий этап доработки текущей даты, не историческая
 имитация работы во время практики.
+
+## Experimental portable VM pilot
+
+See [the synthetic-only VM reproduction guide](works/local_sandbox/portable_vm/README.md). The public plan is non-executing; the private host pilot had 10/10 fixed checks, not a production runner. No images, runtime, recovery logs or grades distributed.
