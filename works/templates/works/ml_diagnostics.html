@@ -1,0 +1,65 @@
+{% extends "works/ml_demo_base.html" %}
+{% block title %}Диагностика модели — AlgorithmMaster{% endblock %}
+{% block extra_head %}
+<style>
+.dg-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dg-head h1{font-size:1.75rem;margin:0 0 8px}.dg-head p{margin:8px 0}
+.dg-card{margin:16px 0;border:1px solid var(--border);background:white;border-radius:12px;padding:20px;overflow:auto}
+.dg-warning{border-left:4px solid #92400e;background:#fff7ed;padding:12px;color:#78350f}
+.dg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:12px 0}
+.dg-kpi{padding:12px;border:1px solid var(--border);border-radius:8px;background:#f8fafc}
+.dg-kpi strong{display:block;font-size:1.5rem;font-variant-numeric:tabular-nums}.dg-tag{display:inline-block;background:#e6eeff;padding:3px 8px;border-radius:4px;font-size:.85rem}
+.dg-table{width:100%;border-collapse:collapse;font-size:.9rem}.dg-table th,.dg-table td{text-align:left;padding:7px;border-bottom:1px solid var(--border);word-break:normal;overflow-wrap:anywhere}
+.dg-table td:not(:first-child){font-variant-numeric:tabular-nums}.dg-links{display:flex;gap:12px;flex-wrap:wrap}.dg-links a{color:#1e40af}
+.dg-note{color:var(--muted);font-size:.92rem}.dg-card summary{cursor:pointer;font-weight:600;margin:12px 0}
+</style>
+{% endblock %}
+{% block content %}
+<div class="dg-head">
+<div><h1>Диагностика модели</h1><p>Проверка данных, сдвига признаков, качества и ограничений прогноза.</p></div>
+<a class="btn" href="{% url 'ml_dashboard' %}">Назад к эксперименту</a>
+</div>
+<p class="dg-warning"><strong>СИНТЕТИЧЕСКИЕ ДАННЫЕ.</strong> Никакой связи с рабочей БД и реальными обучающимися. Не результаты ВКР и не оценки студентов.</p>
+<article class="dg-card"><h2>Локальный диагностический стенд</h2>
+<p>Создаётся фиксированный набор вымышленных наблюдений и отдельная группа проверки. Выполняется реальное сравнение распределений и метрик. Файлы текущего ML-эксперимента не изменяются.</p>
+<form method="post" action="{% url 'ml_diagnostics' %}">{% csrf_token %}<input type="hidden" name="action" value="synthetic"><button class="btn btn-primary" type="submit" {% if runs|length >= max_runs %}disabled{% endif %}>Выполнить синтетическую диагностику</button></form>
+<p class="dg-note">Сохранено {{ runs|length }} из {{ max_runs }} локальных отчётов. Доступны только владельцу учётной записи.</p>
+{% if runs %}<details><summary>Мои отчёты</summary><ul>{% for item in runs %}<li><a href="{% url 'ml_diagnostics_run' item %}">Синтетический отчёт {{ forloop.counter }}</a></li>{% endfor %}</ul></details>{% endif %}
+</article>
+{% if report %}
+<article class="dg-card"><h2>Качество данных</h2><div class="dg-grid">
+<div class="dg-kpi"><strong>{{ report.quality.rows }}</strong>наблюдений</div>
+<div class="dg-kpi"><strong>{{ report.quality.students }}</strong>синтетических групп</div>
+<div class="dg-kpi"><strong>{{ report.quality.range_error_cells }}</strong>ошибок диапазона</div>
+<div class="dg-kpi"><strong>{{ report.quality.candidate_duplicate_rows }}</strong>кандидатов в дубликаты</div>
+</div>
+{% if report.quality.semantic_warnings %}<p role="alert">Есть семантические предупреждения.</p>{% else %}<p>Семантические проверки пройдены.</p>{% endif %}
+<details><summary>Покрытие 21 признака</summary><table class="dg-table"><thead><tr><th>Признак</th><th>Доступно</th><th>Нет истории</th><th>Медиана</th></tr></thead><tbody>
+{% for f in report.quality.feature_counts %}<tr><th scope="row">{{ f.name }}</th><td>{{ f.coverage|floatformat:3 }}</td><td>{{ f.missing_history }}</td><td>{{ f.median|floatformat:3 }}</td></tr>{% endfor %}
+</tbody></table></details></article>
+<article class="dg-card"><h2>Сдвиг распределений</h2><div class="dg-grid">
+<div class="dg-kpi"><strong>{{ report.drift.evaluated_features }}</strong>доступных признаков</div>
+<div class="dg-kpi"><strong>{{ report.drift.review_signals }}</strong>сигналов анализа</div>
+<div class="dg-kpi"><strong>{{ report.drift.monitor_signals }}</strong>сигналов наблюдения</div>
+</div>
+<p class="dg-note">PSI — описательная эвристика, а не доказательство ухудшения качества. Искусственное изменение внесено только в синтетический fixture.</p>
+{% if review_signals %}<table class="dg-table"><thead><tr><th>Признак</th><th>PSI</th><th>KS</th><th>Разница покрытия</th></tr></thead><tbody>{% for f in review_signals %}<tr><th scope="row">{{ f.name }}</th><td>{{ f.psi|floatformat:3 }}</td><td>{{ f.ks_distance|floatformat:3 }}</td><td>{{ f.missing_rate_delta|floatformat:3 }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+<details><summary>Все признаки</summary><table class="dg-table"><thead><tr><th>Признак</th><th>PSI</th><th>JS-divergence</th><th>KS-distance</th><th>Сигнал</th></tr></thead><tbody>{% for f in report.drift.features %}<tr><th scope="row">{{ f.name }}</th>{% if f.suppressed %}<td colspan="4">Подавлено</td>{% else %}<td>{{ f.psi|floatformat:3 }}</td><td>{{ f.js_divergence|floatformat:3 }}</td><td>{{ f.ks_distance|floatformat:3 }}</td><td>{{ f.signal }}</td>{% endif %}</tr>{% endfor %}</tbody></table></details>
+</article>
+<article class="dg-card"><h2>Контроль качества прогноза</h2>
+<p>{{ report.split.outer.train_students }} групп обучения / {{ report.split.outer.test_students }} групп проверки, общих групп — {{ report.split.outer.group_overlap }}.</p>
+{% if report.performance.suppressed %}<p>{{ report.performance.reason }}</p>{% else %}
+<div class="dg-grid"><div class="dg-kpi"><strong>{{ report.performance.overall.accuracy|floatformat:3 }}</strong>Accuracy</div>
+<div class="dg-kpi"><strong>{{ report.performance.overall.roc_auc|floatformat:3 }}</strong>ROC-AUC</div>
+<div class="dg-kpi"><strong>{{ report.performance.overall.brier|floatformat:3 }}</strong>Brier (ниже лучше)</div>
+<div class="dg-kpi"><strong>{{ report.performance.overall.ece_10|floatformat:3 }}</strong>ECE-10 (ниже лучше)</div></div>
+{% if report.performance.cohorts.suppressed %}<p>{{ report.performance.cohorts.reason }}</p>{% else %}<table class="dg-table"><thead><tr><th>Когорта истории</th><th>Строки</th><th>Студенты</th><th>Accuracy</th></tr></thead><tbody>{% for c in report.performance.cohorts.items %}<tr><th scope="row">{{ c.cohort }}</th><td>{{ c.rows }}</td><td>{{ c.students }}</td><td>{{ c.accuracy|floatformat:3 }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+{% endif %}
+<p class="dg-note">{{ report.performance.task_metrics }}</p>
+<details><summary>Перестановочная значимость признаков</summary>
+{% if report.importance.suppressed %}<p>{{ report.importance.reason }}</p>{% else %}<p>Снижение ROC-AUC при перестановке блоков одного размера. Не причинный анализ.</p><table class="dg-table"><thead><tr><th>Признак</th><th>Среднее снижение</th><th>Разброс</th></tr></thead><tbody>{% for f in report.importance.importance %}<tr><th scope="row">{{ f.feature }}</th><td>{{ f.mean_auc_drop|floatformat:4 }}</td><td>{{ f.std_auc_drop|floatformat:4 }}</td></tr>{% endfor %}</tbody></table>{% endif %}</details></article>
+<article class="dg-card"><h2>Карточка модели и экспорт</h2><dl><dt>Модель</dt><dd>{{ report.model_card.model }}</dd><dt>Назначение</dt><dd>{{ report.model_card.intended_use }}</dd><dt>Ограничение</dt><dd>{{ report.model_card.not_intended_for }}</dd></dl>
+<div class="dg-links"><a class="btn" href="{% url 'ml_diagnostics_export' run_id 'html' %}">Скачать HTML</a><a class="btn" href="{% url 'ml_diagnostics_export' run_id 'json' %}">Скачать JSON</a></div>
+</article>
+{% endif %}
+{% endblock %}

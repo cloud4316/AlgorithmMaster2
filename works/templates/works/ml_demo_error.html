@@ -1,0 +1,6 @@
+{% extends 'works/ml_demo_base.html' %}
+{% block title %}{{ status }} — AlgorithmMaster{% endblock %}
+{% block content %}
+<h1>{{ status }}</h1><p role="alert">{{ message }}</p>
+<a class="btn btn-primary" href="{% url 'vkr_demo_home' %}">Вернуться на главную</a>
+{% endblock %}

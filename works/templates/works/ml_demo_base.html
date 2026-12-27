@@ -1,0 +1,30 @@
+{% load static %}
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}AlgorithmMaster — демонстрация ВКР{% endblock %}</title>
+<link rel="stylesheet" href="{% static 'works/css/design-system.css' %}">
+<link rel="stylesheet" href="{% static 'works/css/main.css' %}">
+<style>
+:root {--bg:#f8fafc;--card:#fff;--text:#1f2937;--muted:#4b5563;--border:#d1d5db}
+body{background:var(--bg);color:var(--text);margin:0;font-family:Arial,sans-serif}
+.demo-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px 5%;border-bottom:1px solid var(--border);background:var(--card)}
+.demo-nav a{color:inherit;text-decoration:none}.demo-nav strong{font-size:1.1rem}.demo-nav form{margin:0}
+.demo-notice{margin:0;padding:12px 5%;background:#eef2ff;color:#3730a3;border-bottom:1px solid #c7d2fe}
+.demo-main{padding:24px 5%;max-width:1280px;margin:auto}.demo-msg{padding:12px;background:#fff;border:1px solid #d1d5db;border-radius:8px;margin:6px 0}
+</style>
+{% block extra_head %}{% endblock %}
+</head><body>
+<header class="demo-nav">
+<a href="{% url 'vkr_demo_home' %}"><strong>AlgorithmMaster</strong> · ВКР</a>
+{% if user.is_authenticated %}
+<span>{{ user.get_full_name }}{% if user.is_superuser %} · Администратор{% elif user.is_staff %} · Преподаватель{% else %} · Студент{% endif %}</span>
+<form action="{% url 'vkr_demo_logout' %}" method="post">{% csrf_token %}<button class="btn" type="submit">Выйти</button></form>
+{% endif %}
+</header>
+<p class="demo-notice">Изолированный демонстрационный режим. Учётные записи вымышлены. Рабочая БД колледжа не используется. Результаты синтетического набора не выдаются за результаты ВКР.</p>
+<main class="demo-main">
+{% for message in messages %}<p class="demo-msg" role="status">{{ message }}</p>{% endfor %}
+{% block content %}{% endblock %}
+</main>
+</body></html>

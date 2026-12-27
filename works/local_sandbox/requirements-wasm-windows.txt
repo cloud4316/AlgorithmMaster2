@@ -1,0 +1,1 @@
+wasmtime==51.0.0 --hash=sha256:e33711a78d289f98cb2302d494eed1f3498585dbdb8c6d86dbfe0c99b6b4bd4c

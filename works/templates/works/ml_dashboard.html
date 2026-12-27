@@ -1,0 +1,104 @@
+{% extends ml_layout %}
+{% load l10n %}
+{% block title %}Модель прогнозирования — AlgorithmMaster{% endblock %}
+{% block extra_head %}
+<style>
+.mlpage{max-width:1280px;margin:24px auto;padding:0 12px;color:var(--text,#1f2937)}
+.mlpage h1{font-size:1.65rem;line-height:1.2;margin:0 0 8px}.mlpage h2{font-size:1.16rem;margin:0 0 12px}
+.mlpage p{line-height:1.5;margin:8px 0}.ml-meta{font-size:.92rem;color:var(--muted,#4b5563)}
+.ml-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:18px}
+.ml-card{padding:20px;border:1px solid var(--border,#d1d5db);border-radius:12px;background:var(--card,#fff);min-width:0}
+.ml-wide{grid-column:1/-1}.ml-card form{margin:12px 0}.ml-card label{display:block;font-weight:600;margin-bottom:6px}
+.ml-card input,.ml-card select{min-width:0;max-width:100%;padding:10px;border:1px solid var(--border,#9ca3af);border-radius:7px;background:var(--bg,#f8fafc);color:var(--text,#1f2937);font:inherit}
+.ml-card input:focus-visible,.ml-card select:focus-visible,.ml-card button:focus-visible,.ml-card a:focus-visible{outline:3px solid #6366f1;outline-offset:3px}
+.ml-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:14px 0}
+.ml-fields input{width:100%;box-sizing:border-box}.ml-fields label{overflow-wrap:anywhere;font-size:.88rem}
+.ml-table{width:100%;border-collapse:collapse;font-size:.92rem}.ml-table td,.ml-table th{padding:8px;border-bottom:1px solid var(--border,#d1d5db);text-align:left}
+.ml-table-wrap{overflow:auto}.ml-action{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin-top:12px}
+.ml-result{padding:12px;border:1px solid var(--border,#9ca3af);border-radius:8px;background:var(--bg,#f8fafc)}
+.ml-stat{font-size:1.6rem;font-weight:700}.ml-card pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto}
+.ml-card .btn{min-height:40px}.ml-warning{padding:12px;border-left:3px solid #b45309;background:var(--bg,#fff7ed)}
+@media(max-width:760px){.ml-grid{grid-template-columns:1fr}.mlpage{margin:14px auto}.ml-card{padding:14px}}
+</style>
+{% endblock %}
+{% block content %}
+<section class="mlpage">
+<h1>Модель прогноза успешности</h1>
+{% if vkr_demo %}<a class="btn" href="{% url 'ml_diagnostics' %}">Диагностика модели</a>{% endif %}
+<p class="ml-meta">Экспериментальная оценка вероятности правильного решения по историческим признакам. Прогноз не является оценкой студента и не изменяет журнал.</p>
+{% if not ready %}<p class="ml-warning" role="alert">ML-модуль недоступен. Проверьте установку библиотек и готовность данных.</p>{% endif %}
+<div class="ml-grid">
+<article class="ml-card">
+<h2>1. Набор данных</h2>
+<p>Выберите подготовленный CSV без ФИО, имён, текстов решений и прямых идентификаторов. Проверяется структура признаков и целевой переменной.</p>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+<input type="hidden" name="action" value="upload">
+<label for="dataset">Локальный CSV (до {{ max_csv_mib }} МиБ)</label>
+<input id="dataset" type="file" name="dataset" accept=".csv,text/csv" required {% if not ready %}disabled{% endif %}>
+<div class="ml-action"><button class="btn btn-primary" type="submit" {% if not ready %}disabled{% endif %}>Проверить и сохранить</button></div>
+</form>
+{% if vkr_demo and demo_dataset_available %}
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="demo_dataset"><button class="btn" type="submit">Создать синтетический набор для демонстрации</button></form>
+{% endif %}
+{% if has_csv %}
+<div class="ml-result"><p><strong>CSV сохранён</strong> · {{ dataset_origin }}</p><p><strong>{{ dataset.rows }}</strong> наблюдений · <strong>{{ dataset.students }}</strong> групп учащихся</p>
+<p class="ml-meta">Доля положительных исходов: {{ dataset.positive_rate|floatformat:4 }} (0–1)</p>
+<a href="{% url 'ml_download_dataset' %}">Скачать сохранённый CSV</a></div>
+{% else %}<p class="ml-meta">Загрузите набор для начала эксперимента.</p>{% endif %}
+</article>
+<article class="ml-card">
+<h2>2. Обучение и сравнение</h2>
+<p>Выполняется локальное обучение основной нейросети MLP и сравнение с Dummy (базовый алгоритм), логистической регрессией, Random Forest и градиентным бустингом на отдельной проверочной выборке. Данные не отправляются внешним сервисам.</p>
+<form method="post">{% csrf_token %}
+<input type="hidden" name="action" value="train">
+<button class="btn btn-primary" type="submit" {% if not has_csv or not ready %}disabled{% endif %}>Обучить и сохранить модели</button>
+</form>
+<p class="ml-meta">Дождитесь окончания операции. Метрики и файл целевой модели сохраняются в локальной папке эксперимента.</p>
+{% if runs %}<p><strong>{{ runs|length }} / {{ max_runs }}</strong> экспериментов сохранено.</p>{% endif %}
+</article>
+{% if runs %}
+<article class="ml-card ml-wide">
+<h2>Результаты последнего эксперимента</h2>
+<p class="ml-meta">{{ runs.0.origin }} · {{ runs.0.rows }} наблюдений · {{ runs.0.created }}</p>
+{% if metric_rows %}
+<div class="ml-table-wrap"><table class="ml-table"><caption>Метрики качества на отдельной проверочной выборке (holdout); основная исследуемая модель — MLP</caption><thead><tr><th>Модель</th><th>Accuracy</th><th>Balanced accuracy</th><th>F1</th><th>ROC-AUC</th><th>Обучение + CV, с</th></tr></thead>
+<tbody>{% for row in metric_rows %}<tr><th scope="row">{{ row.name }}</th><td>{{ row.accuracy|default_if_none:"—" }}</td><td>{{ row.balanced_accuracy|default_if_none:"—" }}</td><td>{{ row.f1|default_if_none:"—" }}</td><td>{{ row.roc_auc|default_if_none:"—" }}</td><td>{{ row.fit_seconds_including_cv|default_if_none:"—" }}</td></tr>{% endfor %}</tbody></table></div>
+{% endif %}
+<details><summary>Полный протокол метрик</summary><pre>{{ latest_metrics_json }}</pre></details>
+</article>
+{% endif %}
+<article class="ml-card">
+<h2>3. Сохранённая модель</h2>
+<p>Выберите один из локально обученных файлов. Произвольные файлы pickle/joblib не принимаются; проверяется целостность артефакта.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="load">
+<label for="run_id">Эксперимент</label><select name="run_id" id="run_id" {% if not runs %}disabled{% endif %}>
+{% for run in runs %}<option value="{{ run.run_id }}" {% if active.run_id == run.run_id %}selected{% endif %}>{{ run.created }} · {{ run.rows }} строк</option>{% empty %}<option>Нет сохранённых моделей</option>{% endfor %}
+</select>
+<label for="model_key">Алгоритм</label><select name="model_key" id="model_key" {% if not runs %}disabled{% endif %}>
+{% for option in model_options %}<option value="{{ option.key }}" {% if option.key == active_model %}selected{% endif %}>{{ option.label }}</option>{% endfor %}
+</select>
+<p class="ml-meta">MLP — нейронная сеть. Random Forest — ансамбль деревьев, а не нейросеть. Выбирайте алгоритм по метрикам в протоколе, не по одному прогнозу.</p>
+<div class="ml-action"><button class="btn btn-primary" type="submit" {% if not runs or not ready %}disabled{% endif %}>Загрузить сохранённую модель</button></div>
+</form>
+{% if active %}<p class="ml-result">Загружена модель <strong>{{ active_model_label }}</strong> из эксперимента {{ active.created }}.</p>{% endif %}
+</article>
+<article class="ml-card">
+<h2>Ограничения прогноза</h2>
+<p>Вероятность рассчитана на входных исторических признаках. Она не доказывает уровень знаний и не заменяет проверку преподавателя. Фактический результат текущей работы в прогноз не вводится.</p>
+<p class="ml-meta">При использовании синтетического набора результаты служат только проверке программы.</p>
+</article>
+<article class="ml-card ml-wide">
+<h2>4. Прогноз по признакам</h2>
+{% if active %}
+{% if has_csv %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="sample_features"><button class="btn" type="submit">Заполнить примером из CSV</button></form>{% endif %}
+<p class="ml-meta">Используйте только сведения, известные до отправки текущей работы. −1 — отсутствие данных о предыдущем событии там, где это предусмотрено схемой.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="predict">
+<div class="ml-fields">{% for feature in features %}<div><label for="f_{{ feature.name }}">{{ feature.label }}</label><input id="f_{{ feature.name }}" name="feature_{{ feature.name }}" type="number" step="any" value="{{ feature.value|unlocalize }}" required></div>{% endfor %}</div>
+<button class="btn btn-primary" type="submit" {% if not ready %}disabled{% endif %}>Рассчитать вероятность</button>
+</form>
+{% else %}<p class="ml-meta">Сначала обучите и загрузите локальную модель.</p>{% endif %}
+{% if prediction %}<div class="ml-result" role="status"><div class="ml-stat">{{ prediction.probability_pct }}%</div><strong>{{ prediction.label }}</strong><p class="ml-meta">{{ prediction.model_label }}</p><p>Ориентировочная вероятность верного решения. Оценка не выставлена.</p></div>{% endif %}
+</article>
+</div>
+</section>
+{% endblock %}
