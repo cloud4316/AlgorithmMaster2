@@ -1,5 +1,6 @@
 # Generated local demo state; never commit personal data or secret material.
 /_vkr_demo/
+/_teaching_demo/
 /.venv*/
 /venv/
 /env/

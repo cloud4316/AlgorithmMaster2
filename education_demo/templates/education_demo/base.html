@@ -1,0 +1,9 @@
+{% load static %}
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}AlgorithmMaster · Учебная демонстрация{% endblock %}</title>
+<link rel="stylesheet" href="{% static 'education_demo/design-system.css' %}"><link rel="stylesheet" href="{% static 'education_demo/style.css' %}"></head><body>
+<header class="edu-top"><a class="brand" href="{% url 'edu_home' %}"><span class="logo">AM</span><span>AlgorithmMaster <small>Учебная демонстрация</small></span></a>
+{% if user.is_authenticated %}<div class="top-right"><span class="role">{{ user.get_full_name }}</span><form action="{% url 'edu_logout' %}" method="post">{% csrf_token %}<button class="btn plain" type="submit">Выйти</button></form></div>{% endif %}</header>
+<p class="demo-notice"><strong>Синтетический стенд ВКР.</strong> Учётные записи вымышлены, отдельная БД. Код не исполняется и оценки не выставляются.</p>
+<main class="edu-main">{% for message in messages %}<p role="status" class="notice">{{ message }}</p>{% endfor %}{% block content %}{% endblock %}</main>
+<footer>AlgorithmMaster · Проверяемый учебный сценарий, не подключён к колледжу</footer></body></html>

@@ -1,0 +1,83 @@
+from django.contrib.auth import get_user_model
+from django.test import TestCase, Client
+from django.urls import reverse
+from .models import LessonProgress, Submission
+class TeachingDemoTests(TestCase):
+    def setUp(self):
+        User=get_user_model()
+        self.student=User.objects.create_user(username="synthetic_student1",password=None)
+        self.other=User.objects.create_user(username="synthetic_student2",password=None)
+        self.teacher=User.objects.create_user(username="synthetic_teacher",password=None,is_staff=True)
+        self.admin=User.objects.create_user(username="synthetic_admin",password=None,is_staff=True,is_superuser=True)
+    def test_isolation_and_redirects(self):
+        from django.conf import settings
+        self.assertTrue(settings.TEACHING_DEMO)
+        self.assertEqual(settings.STATICFILES_DIRS, [])
+        self.assertFalse(any(x.startswith("works") for x in settings.INSTALLED_APPS))
+        self.assertEqual(self.client.get(reverse("edu_lesson")).status_code,302)
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(reverse("edu_practice")).status_code,302)
+        self.assertEqual(self.client.get(reverse("edu_review")).status_code,403)
+    def test_workflow_manual_review(self):
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.post(reverse("edu_lesson")).status_code,302)
+        self.assertTrue(LessonProgress.objects.get(student=self.student).completed)
+        answer="total = 15\nprint(total)"
+        self.assertEqual(self.client.post(reverse("edu_practice"),{"answer":answer}).status_code,302)
+        item=Submission.objects.get(student=self.student)
+        self.assertEqual(item.answer,answer); self.assertEqual(item.state,"submitted")
+        self.client.force_login(self.teacher)
+        self.assertContains(self.client.get(reverse("edu_review")),"Сумма чисел")
+        detail=reverse("edu_review_detail",args=[item.pk])
+        self.assertContains(self.client.get(detail),answer)
+        self.assertEqual(self.client.post(detail,{"state":"reviewed","comment":"Объяснение принято"}).status_code,302)
+        item.refresh_from_db()
+        self.assertEqual(item.state,"reviewed"); self.assertEqual(item.comment,"Объяснение принято")
+        self.client.force_login(self.student)
+        self.assertContains(self.client.get(reverse("edu_practice")),"Объяснение принято")
+        self.client.post(reverse("edu_practice"),{"answer":"Forbidden edit"})
+        item.refresh_from_db();self.assertEqual(item.answer,answer)
+    def test_csrf_and_roles(self):
+        client=Client(enforce_csrf_checks=True)
+        client.force_login(self.student)
+        self.assertEqual(client.post(reverse("edu_lesson")).status_code,403)
+        self.assertEqual(client.get(reverse("edu_lesson")).status_code,200)
+        token=client.cookies["algorithm_teaching_demo_csrf"].value
+        self.assertEqual(client.post(reverse("edu_lesson"),{"csrfmiddlewaretoken":token}).status_code,302)
+        self.assertEqual(client.get(reverse("edu_admin")).status_code,403)
+        client.force_login(self.admin)
+        self.assertEqual(client.get(reverse("edu_admin")).status_code,200)
+        self.assertEqual(client.get(reverse("edu_review")).status_code,403)
+        self.assertEqual(client.get(reverse("edu_lesson")).status_code,403)
+        client.force_login(self.teacher)
+        self.assertEqual(client.get(reverse("edu_practice")).status_code,403)
+    def test_answer_escaped_and_private(self):
+        LessonProgress.objects.create(student=self.student,completed=True)
+        LessonProgress.objects.create(student=self.other,completed=True)
+        self.client.force_login(self.student)
+        self.client.post(reverse("edu_practice"),{"answer":"<script>alert(1)</script>"})
+        self.assertContains(self.client.get(reverse("edu_practice")),"&lt;script&gt;")
+        self.assertNotContains(self.client.get(reverse("edu_practice")),"<script>alert(1)</script>")
+        self.client.force_login(self.other)
+        self.assertNotContains(self.client.get(reverse("edu_practice")),"alert(1)")
+        self.assertEqual(self.client.get(reverse("edu_review_detail",args=[1])).status_code,403)
+    def test_revise_resubmit_and_validation(self):
+        LessonProgress.objects.create(student=self.student,completed=True)
+        item=Submission.objects.create(student=self.student,answer="old")
+        self.client.force_login(self.teacher)
+        detail=reverse("edu_review_detail",args=[item.pk])
+        self.assertEqual(self.client.post(detail,{"state":"invalid","comment":"x"}).status_code,200)
+        item.refresh_from_db();self.assertEqual(item.state,"submitted")
+        self.client.post(detail,{"state":"revise","comment":"Уточнить алгоритм"})
+        self.client.force_login(self.student)
+        self.client.post(reverse("edu_practice"),{"answer":"x"*4001})
+        item.refresh_from_db();self.assertEqual(item.state,"revise")
+        self.client.post(reverse("edu_practice"),{"answer":"new answer"})
+        item.refresh_from_db();self.assertEqual(item.state,"submitted");self.assertEqual(item.comment,"")
+        self.assertEqual(item.answer,"new answer")
+    def test_headers(self):
+        self.client.force_login(self.student)
+        response=self.client.get(reverse("edu_lesson"))
+        self.assertIn("script-src 'none'",response.headers["Content-Security-Policy"])
+        self.assertIn("connect-src 'none'",response.headers["Content-Security-Policy"])
+        self.assertEqual(response.headers["Cache-Control"],"no-store")
