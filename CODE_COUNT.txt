@@ -1,0 +1,26 @@
+main.py 26
+ml_service/__init__.py 0
+ml_service/build_dataset.py 13
+ml_service/snapshot.py 53
+ml_service/train_model.py 66
+ml_service/web.py 60
+works/__init__.py 0
+works/admin.py 227
+works/ai_checker.py 834
+works/apps.py 78
+works/backends.py 21
+works/code_runner.py 82
+works/context_processors.py 16
+works/forms.py 56
+works/group_utils.py 49
+works/legal_middleware.py 12
+works/middleware.py 54
+works/models.py 660
+works/optimized_middleware.py 112
+works/pd_tools.py 33
+works/plagiarism.py 89
+works/signals.py 53
+works/urls.py 1
+works/utils.py 47
+works/views.py 2298
+{'Launcher': 26, 'ML': 192, 'Platform': 3888, 'AI checker': 834} Total 4940
