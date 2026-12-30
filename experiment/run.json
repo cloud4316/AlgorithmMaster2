@@ -1,0 +1,44 @@
+{
+  "python": "3.12.16",
+  "versions": {
+    "numpy": "2.3.5",
+    "scipy": "1.17.0",
+    "pandas": "2.2.3",
+    "scikit-learn": "1.8.0",
+    "joblib": "1.5.3",
+    "threadpoolctl": "3.6.0"
+  },
+  "example": [
+    1.0,
+    0.6475961009162606,
+    0.780550052618142,
+    0.8250803368050379,
+    0.7115572569524602,
+    0.6198135858641676
+  ],
+  "runtime": "IPython / Linux / x86_64",
+  "utc": "2026-12-30T20:50:47.912092+00:00",
+  "seconds": 14.39,
+  "commit": "9c69e324417575c9a5835164b86b991474af4c86",
+  "source_sha256": "eb290eac1db45c23d3809043673d8ed71e25d8275330c0963fde07ec58bdde3f",
+  "data_sha256": "f9b2f0f04574a359aa06fa58f51bd0735aebf444582660fabf1cc5e418b254b4",
+  "accuracy": 0.7477284874398717,
+  "confusion": [
+    [
+      448,
+      255
+    ],
+    [
+      217,
+      951
+    ]
+  ],
+  "models": {
+    "model1.joblib": "e46cf2c028b998a1278ad321905b36abc001acb52b97ae9f35a0d9660293182c",
+    "model2.joblib": "08301f78ea52751d7694db5d08485423ba72be4b3adf0f513a42c43ba5b6f158",
+    "model3.joblib": "c6fe37990e6e1f0842e51119c6776fc3d8775c9e91c66a1fb658aa2c30b3931d",
+    "model4.joblib": "0196c857122b22d43a633b84a1487feaea262a0d8bea856ea543622a669609ae",
+    "model5.joblib": "94a7104d295ffc5528d9cdbb4a96db0a63e8fcb4a8c78dad9c5271185284cfd0",
+    "model6.joblib": "d81da80114d6bae6c4262f0a47392478a111e48fd273605243a54f9773d353e0"
+  }
+}
