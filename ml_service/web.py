@@ -64,7 +64,7 @@ def panel(request):
                     raise ValueError('Размер CSV ограничен 2 МБ.')
                 data=read(file or src)
                 folder.mkdir(parents=True)
-                data.to_csv(folder/'data.csv',sep=';',index=False)
+                data.to_csv(folder/'data.csv',sep=';',index=False,lineterminator='\n')
                 train(folder/'data.csv',folder/'results')
                 request.session['run']=run
             elif action=='load':

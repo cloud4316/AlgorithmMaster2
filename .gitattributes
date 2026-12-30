@@ -1,0 +1,2 @@
+ml_service/data/solution_outcomes.csv -text
+*.joblib binary

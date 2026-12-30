@@ -9,7 +9,7 @@ def prepare(source):
     raw['group_id']=pd.factorize(raw.student_hash)[0]+1
     raw['difficulty']=raw.difficulty.map({'easy':0,'medium':1,'hard':2})
     assert raw.group_id.min()>0 and raw.difficulty.notna().all()
-    raw[COLS].sample(frac=1,random_state=42).to_csv(ROOT/'data.csv',sep=';',index=False)
+    raw[COLS].sample(frac=1,random_state=42).to_csv(ROOT/'data.csv',sep=';',index=False,lineterminator='\n')
 
 def download():
     # Только фиксированный источник. Если автор обновил таблицу, не подменяем данные эксперимента.
