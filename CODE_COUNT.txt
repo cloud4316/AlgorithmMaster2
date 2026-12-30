@@ -1,15 +1,18 @@
-main.py 26
+main.py 28
 ml_service/__init__.py 0
-ml_service/build_dataset.py 13
+ml_service/build_dataset.py 111
+ml_service/isolated_runner.py 82
+ml_service/prepare_data.py 13
 ml_service/snapshot.py 53
-ml_service/train_model.py 66
-ml_service/web.py 60
+ml_service/train_model.py 67
+ml_service/web.py 101
+ml_service/worker.py 55
 works/__init__.py 0
 works/admin.py 227
 works/ai_checker.py 834
 works/apps.py 78
 works/backends.py 21
-works/code_runner.py 82
+works/code_runner.py 200
 works/context_processors.py 16
 works/forms.py 56
 works/group_utils.py 49
@@ -22,5 +25,5 @@ works/plagiarism.py 89
 works/signals.py 53
 works/urls.py 1
 works/utils.py 47
-works/views.py 2298
-{'Launcher': 26, 'ML': 192, 'Platform': 3888, 'AI checker': 834} Total 4940
+works/views.py 2295
+{'Launcher': 28, 'ML': 482, 'Platform': 4003, 'AI checker': 834} Total 5347
