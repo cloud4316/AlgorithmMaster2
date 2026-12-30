@@ -64,3 +64,15 @@ class ReviewTests(SimpleTestCase):
             cmd=call.call_args.args[0]
             for option in ['--network=none','--read-only','--cap-drop=ALL','--pull=never','--user=65534:65534']:
                 self.assertIn(option,cmd)
+
+    def test_platform_uses_isolation(self):
+        from works import code_runner
+        for name in ('run_cpp_code', 'run_java_code', 'run_javascript_code', 'run_python_code'):
+            self.assertIs(getattr(code_runner, name), getattr(runner, name))
+
+    def test_no_external_fallback(self):
+        from works import code_runner
+        with patch.dict(os.environ, {'ALGORITHM_RUNNER':'docker'}), patch('shutil.which',return_value=None), patch('requests.sessions.Session.request') as remote:
+            for fn in (code_runner.run_cpp_code, code_runner.run_java_code):
+                self.assertEqual(fn('')['status'], 'error')
+            remote.assert_not_called()

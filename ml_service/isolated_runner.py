@@ -1,11 +1,6 @@
-import sys
 import os
 import shutil
 import subprocess
-import tempfile
-import time
-import requests as _requests
-from works.utils import is_valid_text, fix_corrupted_text
 
 MAX_OUTPUT_SIZE = 10_000
 

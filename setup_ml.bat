@@ -14,7 +14,7 @@ if exist ".venv\ml\v2.ready" goto check
 if exist "winwheels\*.whl" (
  "%P%" -m pip install --no-index --find-links winwheels --require-hashes -r windows.lock || exit /b 1
 ) else (
- "%P%" -m pip install -r requirements_ml.txt || exit /b 1
+ "%P%" -m pip install -r requirements.txt || exit /b 1
 )
 :check
 "%P%" -m pip check || exit /b 1

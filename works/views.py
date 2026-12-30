@@ -1005,7 +1005,7 @@ def _fix_encoding_if_text(file_path: str) -> None:
 def _calculate_streak_days(user, max_days=365):
     """Дни подряд: считается любой визит (UserSession) или сдача решения.
     Делаем два запроса вместо 2*N — получаем набор дат за max_days и идём по ним."""
-    today = timezone.now().date()
+    today = timezone.localdate()
     cutoff = today - timedelta(days=max_days)
 
     active_dates = set()
@@ -2100,7 +2100,7 @@ def run_code_snippet(request):
         return JsonResponse({
             "status":    result.get("status", "error"),
             "output":    output or "(нет вывода)",
-            "via_cloud": result.get("via") in ("wandbox", "piston"),
+            "via_cloud": False,
         })
     except Exception as e:
         logger.exception('run_code_snippet internal error')

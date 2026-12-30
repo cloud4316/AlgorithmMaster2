@@ -3,6 +3,7 @@ import logging
 import os
 import threading
 
+from django.db import transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
@@ -92,5 +93,9 @@ def practical_work_created(sender, instance, created, **kwargs):
         return
     if os.environ.get('DISABLE_AUTO_POOL') == '1':
         return
-    t = threading.Thread(target=auto_fill_work, args=(instance.id,), daemon=True)
-    t.start()
+    # Отдельное соединение должно видеть уже сохранённую работу.
+    work_id = instance.pk
+    transaction.on_commit(
+        lambda: threading.Thread(target=auto_fill_work, args=(work_id,), daemon=True).start(),
+        using=kwargs.get('using'),
+    )

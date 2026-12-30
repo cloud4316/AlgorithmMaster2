@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Формирование набора данных solution_outcomes.csv из базы AlgorithmMaster.
+# Иванников Алексей Антонович
+# ВКР «Разработка интеллектуальной веб-платформы для обучения с автоматической проверкой заданий на основе методов искусственного интеллекта и анализа данных успеваемости»
+r"""Формирование набора данных solution_outcomes.csv из базы AlgorithmMaster.
 
 Запускать на компьютере, где лежит db.sqlite3. База открывается только на чтение,
 ничего в ней не меняется. В результат не попадают ФИО, логины, пароли и тексты
-решений: студент заменяется псевдонимом (SHA-256 с солью, хранится в файле
-pseudonym_salt.txt рядом со скриптом; файл в репозиторий не добавлять).
+решений: студент заменяется псевдонимом (SHA-256 со случайной солью для каждой выгрузки).
 
 Пример:
-    python build_dataset.py --db ..\\db.sqlite3 --out data\\solution_outcomes.csv
+    python -m ml_service.build_dataset --db snapshot.sqlite3
 """
 import argparse, bisect, csv, hashlib, math, os, secrets, sqlite3, sys
 from collections import defaultdict
 from datetime import datetime
+from pathlib import Path
 
 # Соответствие значений поля works_solution.status классам. При необходимости
 # дополняется через --map "значение=correct|partial|wrong|skip".
@@ -49,17 +51,18 @@ class Series:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", required=True)
-    ap.add_argument("--out", default="data/solution_outcomes.csv")
-    ap.add_argument("--salt-file", default="pseudonym_salt.txt")
+    ap.add_argument("--out", default=str(Path(__file__).resolve().parent / "local" / "new_outcomes.csv"))
     ap.add_argument("--map", action="append", default=[], help='например: "ok=correct"')
     a = ap.parse_args()
 
     smap = dict(DEFAULT_MAP)
     for m in a.map:
         k, v = m.rsplit("=", 1); smap[k.strip().lower()] = v.strip()
-    if os.path.exists(a.salt_file): salt = open(a.salt_file).read().strip()
-    else:
-        salt = secrets.token_hex(16); open(a.salt_file, "w").write(salt)
+    # Соль живёт только во время одной выгрузки. Исторический файл не используем.
+    salt = secrets.token_hex(32)
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    if Path(a.out).exists():
+        ap.error("Укажите новый путь для выгрузки. Файл уже существует.")
 
     con = sqlite3.connect(f"file:{os.path.abspath(a.db)}?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
